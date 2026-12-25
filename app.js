@@ -53,7 +53,7 @@ const PARTY_PRESETS = {
   "نقل": ["دينا", "سيارة متوسطة", "تريلا"],
   "إيجار": ["مستودع", "محل", "شركة حاويات", "شركة مياه"],
   "معدات": ["مقاول معدات"],
-  "مواد": ["مورد مواد بناء", "مبسط", "شركة مياه"],
+  "مواد": ["شركة البواني للخشب", "شركة جوهرة الطيف لمواد البناء", "مبسط", "شركة مياه"],
   "أخرى": [],
 };
 const ITEM_PRESETS = {
@@ -70,10 +70,10 @@ const ITEM_PRESETS = {
     "شبك فايبر", "جروف لياسة", "خيط", "أقلام", "مياه"],
   "أخرى": [],
 };
-const COLLECTION_ITEMS = ["مقدمة", "قواعد", "لبشة", "أعمدة القبو", "جدران استنادية",
-  "رقابي أعمدة", "ميد علوية", "أرضية", "أعمدة الأرضي", "أعمدة الأول", "أعمدة الثاني",
-  "أعمدة الملحق", "سقف القبو", "سقف الأرضي", "سقف الأول", "سقف الثاني", "سقف الملحق",
-  "التمتير النهائي", "مقطوعية", "دفعة"];
+const COLLECTION_ITEMS = ["مقدمة", "قواعد", "لبشة", "أعمدة القبو ٢", "أعمدة القبو ١",
+  "جدران استنادية القبو ٢", "جدران استنادية القبو ١", "رقابي أعمدة", "ميد علوية", "أرضية",
+  "أعمدة الأرضي", "أعمدة الأول", "أعمدة التاني", "أعمدة الملحق", "سقف القبو ٢", "سقف القبو ١",
+  "سقف الأرضي", "سقف الأول", "سقف الثاني", "سقف الملحق", "التمتير النهائي", "مقطوعية"];
 const UNIT_PRESETS = ["عدد", "متر", "م2", "م3", "كيلو", "طن", "شيكارة", "يوم", "شهر", "مقطوعية"];
 
 /* ---------- الحسابات (نفس منطق النسخة الأصلية) ----------
@@ -1059,15 +1059,22 @@ const optsFor = (kind, cat, type) => {
   return [...new Set([...base, ...historyValues(field, type === "in" ? null : cat)])]
     .filter((n) => n && !hiddenNames().includes(key + n));
 };
-const pkHtml = (id, kind, ph) => {
-  const opts = optsFor(kind, categories()[0] || "مواد", "out");
-  return `<div class="pk"><button type="button" class="pkb" id="${id}B" data-act="pk-toggle" data-v="${id}">
-    <span id="${id}T">— اختار —</span><span>▾</span></button>
-  <div class="pkl" id="${id}L" style="display:none">${opts.map((n) =>
+const pkListHtml = (id, kind, cat, type) => optsFor(kind, cat, type).map((n) =>
     `<div class="pkr"><span class="pkn" data-act="pk-pick" data-v="${id}" data-name="${esc(n)}">${esc(n)}</span>
-     <button type="button" class="pkx ${S.pkConfirm===id+"|"+n?"cf":""}" data-act="pk-del" data-v="${id}" data-kind="${kind}" data-name="${esc(n)}" aria-label="حذف">${S.pkConfirm===id+"|"+n?"تأكيد الحذف؟":"✕"}</button></div>`).join("")}
-    <div class="pkr pka" data-act="pk-new" data-v="${id}">+ أضف جديد (اكتب)</div></div></div>
+     <button type="button" class="pkx ${S.pkConfirm===id+"|"+n?"cf":""}" data-act="pk-del" data-v="${id}" data-kind="${kind}" data-name="${esc(n)}" aria-label="حذف">${S.pkConfirm===id+"|"+n?"تأكيد الحذف؟":"✕"}</button></div>`).join("")
+    + `<div class="pkr pka" data-act="pk-new" data-v="${id}">+ أضف جديد (اكتب)</div>`;
+const pkHtml = (id, kind, ph) => `<div class="pk"><button type="button" class="pkb" id="${id}B" data-act="pk-toggle" data-v="${id}">
+    <span id="${id}T">— اختار —</span><span>▾</span></button>
+  <div class="pkl" id="${id}L" style="display:none">${pkListHtml(id, kind, categories()[0] || "مواد", "out")}</div></div>
   <input id="${id}" placeholder="${ph}" style="display:none">`;
+const pkRefresh = () => {
+  const type = $("#mf-type")?.value || "out", cat = $("#mf-cat")?.value || categories()[0];
+  for (const [id, kind] of [["mf-party","party"],["mf-item","item"]]) {
+    const l = $("#"+id+"L"), inp = $("#"+id), t = $("#"+id+"T");
+    if (l) { l.innerHTML = pkListHtml(id, kind, cat, type); l.style.display = "none"; }
+    if (inp) { inp.value = ""; inp.style.display = "none"; }
+    if (t) t.textContent = "— اختار —";
+  }
 };
 function viewEntries() {
   let h = `<h1>الحركات</h1>`;
@@ -3059,6 +3066,7 @@ document.addEventListener("change", (ev) => {
     if (nb) nb.style.display = catEl?.value === "__newcat" ? "block" : "none";
     const rb = $("#mf-rentbox");
     if (rb) rb.style.display = type !== "in" && catEl?.value === "إيجار" ? "block" : "none";
+    pkRefresh();
   }
   if (id === "mf-vat") {
     const net = parseNumber($("#mf-net")?.value), vat = Number(ev.target.value) || 0;
@@ -3145,7 +3153,7 @@ async function init() {
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
     // كسر كاش النسخ القديمة نهائياً: إلغاء أي SW قديم، مسح كاشاته،
     // ثم تسجيل sw.js?v=29. إعادة التحميل مرة واحدة بس في الجلسة.
-    const SW_VERSION = "v34", SW_CACHE = "mohaseb-v34";
+    const SW_VERSION = "v35", SW_CACHE = "mohaseb-v35";
     let swReloaded = false;
     navigator.serviceWorker.addEventListener("controllerchange", () => {
       if (swReloaded || sessionStorage.getItem("sw-reloaded-" + SW_VERSION)) return;
