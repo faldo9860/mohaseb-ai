@@ -6,9 +6,9 @@ const CACHE = "mohaseb-v36";
 const SHELL = [
   "./",
   "./index.html",
-  "./styles.css?v=33",
-  "./config.js?v=33",
-  "./app.js?v=33",
+  "./styles.css?v=36",
+  "./config.js?v=36",
+  "./app.js?v=36",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
