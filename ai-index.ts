@@ -54,8 +54,8 @@ const MAX_BODY_BYTES = 15 * 1024 * 1024;
 const MAX_MESSAGES = 20;
 const MAX_TOKENS_CAP = 2600; // الاستخراج JSON قصير؛ 4096 كان بيبطّأ ويفرّغ الرد
 const ATTEMPT_TIMEOUT_MS = 14000; // لكل محاولة نص
-const VISION_TIMEOUT_MS = 20000; // لكل محاولة صورة
-const TOTAL_DEADLINE_MS = 50000; // سقف الطلب كله
+const VISION_TIMEOUT_MS = 45000; // لكل محاولة صورة
+const TOTAL_DEADLINE_MS = 55000; // سقف الطلب كله
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
