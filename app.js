@@ -3145,7 +3145,7 @@ async function init() {
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
     // كسر كاش النسخ القديمة نهائياً: إلغاء أي SW قديم، مسح كاشاته،
     // ثم تسجيل sw.js?v=29. إعادة التحميل مرة واحدة بس في الجلسة.
-    const SW_VERSION = "v33", SW_CACHE = "mohaseb-v33";
+    const SW_VERSION = "v34", SW_CACHE = "mohaseb-v34";
     let swReloaded = false;
     navigator.serviceWorker.addEventListener("controllerchange", () => {
       if (swReloaded || sessionStorage.getItem("sw-reloaded-" + SW_VERSION)) return;
