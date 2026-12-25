@@ -2003,7 +2003,7 @@ function viewSettings() { return viewReports(); }
 function viewAuth() {
   return `<div class="wrap">
     <div class="boot" style="padding:36px 0 6px">
-      <img src="icons/icon-192.png" alt="" width="72" height="72">
+      <img src="icons/icon-192.png?v=26" alt="" width="72" height="72">
       <h1 class="title">المحاسب الذكي</h1>
       <p class="sub">حسابات شركتك، مشتركة بينك وبين زميلك.</p>
     </div>
@@ -2452,7 +2452,7 @@ function receiptHtml() {
   const company = S.data.settings?.company_name || "المحاسب الذكي";
   const vat = vatOf(e);
   return `<div class="receipt-back"><div class="receipt" role="dialog" aria-label="إيصال حركة">
-    <div class="rhead"><div class="logo"><img src="icons/icon-192.png" alt="Strucon" style="width:100%;height:100%;object-fit:cover;border-radius:inherit"></div>
+    <div class="rhead"><div class="logo"><img src="icons/icon-192.png?v=26" alt="Strucon" style="width:100%;height:100%;object-fit:cover;border-radius:inherit"></div>
       <div><b>${esc(company)}</b><div class="meta">SMART ACCOUNTANT</div></div></div>
     <h2>${e.type === "in" ? "إيصال مستخلص" : "إيصال مصروف"}</h2>
     ${line("التاريخ", esc(e.entry_date))}
@@ -2492,7 +2492,7 @@ function accountSheetHtml() {
 function render() {
   const app = $("#app"); if (!app) return;
   if (S.loading) {
-    app.innerHTML = `<div class="boot"><img src="icons/icon-192.png" alt="" width="72" height="72"><p>بنجهز المحاسب الذكي…</p></div>`;
+    app.innerHTML = `<div class="boot"><img src="icons/icon-192.png?v=26" alt="" width="72" height="72"><p>بنجهز المحاسب الذكي…</p></div>`;
     return;
   }
   if (S.mode === "real" && !S.user) { app.innerHTML = viewAuth(); return; }
@@ -2502,7 +2502,7 @@ function render() {
   const company = S.data.settings?.company_name || "المحاسب الذكي";
   app.innerHTML = `
     <header id="hdr"><div class="hbar">
-      <div class="brand" data-act="account-sheet" role="button" aria-label="الحساب والمشاركة" style="cursor:pointer;flex:1"><div class="logo"><img src="icons/icon-192.png" alt="Strucon" style="width:100%;height:100%;object-fit:cover;border-radius:inherit"></div>
+      <div class="brand" data-act="account-sheet" role="button" aria-label="الحساب والمشاركة" style="cursor:pointer;flex:1"><div class="logo"><img src="icons/icon-192.png?v=26" alt="Strucon" style="width:100%;height:100%;object-fit:cover;border-radius:inherit"></div>
         <div style="min-width:0"><div class="bn">${esc(company)}</div>
         ${S.data.settings?.company_subtitle ? `<div class="bs">${esc(S.data.settings.company_subtitle)}</div>` : ""}</div></div>
       <span class="sy2"><i class="${S.mode === "real" ? "on" : ""}"></i>${S.mode === "real" ? "مزامنة سحابية" : "على الجهاز"}</span>
@@ -3113,8 +3113,8 @@ async function workspaceJoin() {
 async function init() {
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
     // كسر كاش النسخ القديمة نهائياً: إلغاء أي SW قديم، مسح كاشاته،
-    // ثم تسجيل sw.js?v=25. إعادة التحميل مرة واحدة بس في الجلسة.
-    const SW_VERSION = "v25", SW_CACHE = "mohaseb-v25";
+    // ثم تسجيل sw.js?v=26. إعادة التحميل مرة واحدة بس في الجلسة.
+    const SW_VERSION = "v26", SW_CACHE = "mohaseb-v26";
     let swReloaded = false;
     navigator.serviceWorker.addEventListener("controllerchange", () => {
       if (swReloaded || sessionStorage.getItem("sw-reloaded-" + SW_VERSION)) return;
