@@ -301,7 +301,7 @@ function demoData() {
         size_bytes: 921600, vendor: "شركة البناء الحديث", doc_date: d(-70), total: 480000,
         created_by_name: "زميلك", created_at: d(-70) },
     ],
-    settings: { company_name: "", company_subtitle: "", zakat: {} },
+    settings: { company_name: "Strucon", company_subtitle: "", zakat: {} },
   };
 }
 
@@ -380,7 +380,7 @@ async function loadData() {
     boqItems: boq.data || [], categoryBudgets: budgets.data || [],
     entries: entries.data || [], categories: categories.data || [],
     attachments: attachments && !attachments.error ? (attachments.data || []) : [],
-    settings: settings.data || { company_name: "", company_subtitle: "", zakat: {} },
+    settings: settings.data || { company_name: "Strucon", company_subtitle: "", zakat: {} },
   };
   S.members = (members.data || []).map((m) => ({
     ...m, name: m.user_id === S.user.id ? `${myName()} (أنت)` : "عضو في مساحة الشغل",
@@ -2452,7 +2452,7 @@ function receiptHtml() {
   const company = S.data.settings?.company_name || "المحاسب الذكي";
   const vat = vatOf(e);
   return `<div class="receipt-back"><div class="receipt" role="dialog" aria-label="إيصال حركة">
-    <div class="rhead"><div class="logo">${esc(initials(company))}</div>
+    <div class="rhead"><div class="logo"><img src="icons/icon-192.png" alt="Strucon" style="width:100%;height:100%;object-fit:cover;border-radius:inherit"></div>
       <div><b>${esc(company)}</b><div class="meta">SMART ACCOUNTANT</div></div></div>
     <h2>${e.type === "in" ? "إيصال مستخلص" : "إيصال مصروف"}</h2>
     ${line("التاريخ", esc(e.entry_date))}
@@ -2502,7 +2502,7 @@ function render() {
   const company = S.data.settings?.company_name || "المحاسب الذكي";
   app.innerHTML = `
     <header id="hdr"><div class="hbar">
-      <div class="brand" data-act="account-sheet" role="button" aria-label="الحساب والمشاركة" style="cursor:pointer;flex:1"><div class="logo">${esc(initials(company))}</div>
+      <div class="brand" data-act="account-sheet" role="button" aria-label="الحساب والمشاركة" style="cursor:pointer;flex:1"><div class="logo"><img src="icons/icon-192.png" alt="Strucon" style="width:100%;height:100%;object-fit:cover;border-radius:inherit"></div>
         <div style="min-width:0"><div class="bn">${esc(company)}</div>
         ${S.data.settings?.company_subtitle ? `<div class="bs">${esc(S.data.settings.company_subtitle)}</div>` : ""}</div></div>
       <span class="sy2"><i class="${S.mode === "real" ? "on" : ""}"></i>${S.mode === "real" ? "مزامنة سحابية" : "على الجهاز"}</span>
@@ -3113,8 +3113,8 @@ async function workspaceJoin() {
 async function init() {
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
     // كسر كاش النسخ القديمة نهائياً: إلغاء أي SW قديم، مسح كاشاته،
-    // ثم تسجيل sw.js?v=24. إعادة التحميل مرة واحدة بس في الجلسة.
-    const SW_VERSION = "v24", SW_CACHE = "mohaseb-v24";
+    // ثم تسجيل sw.js?v=25. إعادة التحميل مرة واحدة بس في الجلسة.
+    const SW_VERSION = "v25", SW_CACHE = "mohaseb-v25";
     let swReloaded = false;
     navigator.serviceWorker.addEventListener("controllerchange", () => {
       if (swReloaded || sessionStorage.getItem("sw-reloaded-" + SW_VERSION)) return;
