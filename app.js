@@ -1973,13 +1973,14 @@ ${hint}
 - projectName: أقرب مشروع موجود بالاسم لو باين في المستند، وإلا سيبه فاضي.
 - paid: true لو باين إنه مدفوع/مقبوض، وfalse لو آجل أو مستحق.
 - التاريخ YYYY-MM-DD، والنهاردة ${todayISO()} لو مش باين تاريخ.
+- عقد: contractValue هو إجمالي قيمة العقد المكتوب صراحة في العقد، مش مجموع بنود الكميات. استخرج كل دفعات جدول الدفعات بالنسبة والمبلغ والشرط، وكل بنود الكميات. لو الضريبة مش مذكورة أو العقد شامل/غير شامل وضّح في notes وخلي vatRate حسب النص.
 - ما تخترعش أرقام. اللي مش باين سيبه 0 أو فاضي واكتبه في notes.
 JSON بس من غير أي كلام براه.`;
     let out;
     const extractOpts = { maxTokens: 1400, json: true };
     const fromText = async (docText) => {
       const textPrompt = prompt + "\n\nنص المستند المستخرج (أجزاء مختارة من المستند كله لو طويل):\n"
-        + smartDocExcerpt(docText, 6000)
+        + smartDocExcerpt(docText, 20000)
         + "\n\nرد JSON صالح فقط، من غير شرح ولا تفكير ولا markdown.";
       try { return parseAiJson(await aiCall(textPrompt, null, null, extractOpts)); }
       catch (e) {
