@@ -1471,10 +1471,7 @@ function aiUploadButton(hint) {
   return `<div class="card scan"><div class="k">${invoiceOnly
     ? "صوّر أو ارفع فاتورة (صورة أو PDF) والمحاسب يقرأها ويسجّلها"
     : "صوّر أو ارفع أي مستند (فاتورة، عقد، أمر تعميد، PDF) والمحاسب يعرف نوعه ويسجّله"}</div>
-  <div style="display:flex;gap:8px;margin-top:6px">
-    <button class="b" style="flex:1" data-act="ai-camera" data-v="${cur}" ${S.aiBusy?"disabled":""}>${IC.cam} كاميرا</button>
-    <button class="s" style="flex:1;padding:10px" data-act="ai-upload" data-v="${cur}" ${S.aiBusy?"disabled":""}>${IC.img} ارفع ملف (صورة أو PDF)</button>
-  </div>
+  <button class="b" style="width:100%;margin-top:6px" data-act="ai-upload" data-v="${cur}" ${S.aiBusy?"disabled":""}>${IC.cam} صوّر أو ارفع ملف</button>
   ${S.aiBusy ? `<div class="empty">بقرا المستند...</div>` : ""}
   ${aiFileInputs()}
   ${S.aiError ? `<div class="neg" style="margin-top:8px">${esc(S.aiError)}</div>` : ""}</div>`;
@@ -2389,11 +2386,7 @@ function projectModalHtml() {
   const d = modal.draft;
   return `<div class="modal-back" data-act="modal-back"><div class="modal" role="dialog" aria-label="مشروع">
     <h2>${modal.id ? "تعديل المشروع" : "مشروع جديد"}</h2>
-    <div class="k" style="margin-bottom:6px">صوّر أو ارفع العقد أو جدول الكميات وأنا أعبّي البيانات</div>
-    <div style="display:flex;gap:8px;margin-bottom:8px">
-      <button class="b" style="flex:1" data-act="ai-camera" data-v="project">${IC.cam} كاميرا</button>
-      <button class="s" style="flex:1;padding:10px" data-act="ai-upload" data-v="project">${IC.img} ارفع ملف (صورة أو PDF)</button>
-    </div>
+    <button class="b" style="width:100%;margin-bottom:8px" data-act="ai-upload" data-v="project">${IC.cam} صوّر أو ارفع (صورة / PDF) العقد أو جدول الكميات وأنا أعبّي البيانات</button>
     ${aiFileInputs()}
     ${modal.fromAi ? `<p class="okmsg">${esc(modal.fromAi)} راجع البيانات وعدّل اللي تحتاجه، ومش هيتسجل حاجة إلا لما تضغط حفظ المشروع.</p>` : ""}
     <label class="f">اسم المشروع</label>
