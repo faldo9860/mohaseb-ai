@@ -1460,17 +1460,27 @@ function aiClearKey() {
 const aiFileInputs = () => `<input type="file" id="ai-file" accept="image/*,application/pdf" hidden>
   <input type="file" id="ai-cam" accept="image/*" capture="environment" hidden>`;
 function aiUploadButton(hint) {
-  const cur = ["auto", "entry", "project"].includes(S.aiUploadHint) ? S.aiUploadHint : hint;
-  return `<div class="card scan"><div class="k">صوّر أو ارفع أي مستند (فاتورة، عقد، أمر تعميد، PDF) والمحاسب يعرف نوعه ويسجّله</div>
+  // شاشة الحركات: فاتورة بس، من غير عقد/أمر تعميد.
+  // شاشة المحاسب (auto): زي ما هي، فيها قراءة العقد.
+  const invoiceOnly = hint === "entry";
+  const cur = invoiceOnly ? "entry"
+    : ["auto", "entry", "project"].includes(S.aiUploadHint) ? S.aiUploadHint : hint;
+  return `<div class="card scan"><div class="k">${invoiceOnly
+    ? "صوّر أو ارفع فاتورة (صورة أو PDF) والمحاسب يقرأها ويسجّلها"
+    : "صوّر أو ارفع أي مستند (فاتورة، عقد، أمر تعميد، PDF) والمحاسب يعرف نوعه ويسجّله"}</div>
   <div style="display:flex;gap:8px;margin-top:6px">
     <button class="b" style="flex:1" data-act="ai-camera" data-v="${cur}" ${S.aiBusy?"disabled":""}>${IC.cam} كاميرا</button>
     <button class="s" style="flex:1;padding:10px" data-act="ai-upload" data-v="${cur}" ${S.aiBusy?"disabled":""}>${IC.img} ارفع ملف (صورة أو PDF)</button>
   </div>
   ${S.aiBusy ? `<div class="empty">بقرا المستند...</div>` : ""}
-  <div style="display:flex;gap:8px;margin-top:8px">
+  ${invoiceOnly
+    ? `<div style="margin-top:8px">
+    <button class="b" style="width:100%" data-act="ai-doc-type" data-v="entry">اقرأه كفاتورة</button>
+  </div>`
+    : `<div style="display:flex;gap:8px;margin-top:8px">
     <button class="b ${cur==="entry"?"":"s"}" style="flex:1" data-act="ai-doc-type" data-v="entry">اقرأه كفاتورة</button>
     <button class="${cur==="project"?"b":"s"}" style="flex:1;padding:10px" data-act="ai-doc-type" data-v="project">اقرأه كعقد / أمر تعميد</button>
-  </div>${aiFileInputs()}
+  </div>`}${aiFileInputs()}
   ${S.aiError ? `<div class="neg" style="margin-top:8px">${esc(S.aiError)}</div>` : ""}</div>`;
 }
 function aiAvailable() {
