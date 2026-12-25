@@ -1561,7 +1561,7 @@ async function geminiCall(parts) {
   if (!text) throw new Error("الذكاء الاصطناعي ما رجعش رد، جرب تاني بصياغة أوضح.");
   return text;
 }
-async function edgeAiCall(prompt, imageDataUrls) {
+async function edgeAiCall(prompt, imageDataUrls, opts = {}) {
   if (S.mode !== "real" || !S.sb) throw new Error("سجل دخول الأول.");
   const { data: sessionData } = await S.sb.auth.getSession();
   const token = sessionData?.session?.access_token;
@@ -1569,6 +1569,8 @@ async function edgeAiCall(prompt, imageDataUrls) {
   const content = [{ type: "text", text: prompt }];
   for (const url of imageDataUrls || []) content.push({ type: "image_url", image_url: { url } });
   let res;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 70000);
   try {
     res = await fetch(`${cfg.SUPABASE_URL.trim().replace(/\/$/, "")}/functions/v1/ai`, {
       method: "POST",
@@ -1577,9 +1579,15 @@ async function edgeAiCall(prompt, imageDataUrls) {
         "Authorization": `Bearer ${token}`,
         "apikey": cfg.SUPABASE_ANON_KEY.trim(),
       },
-      body: JSON.stringify({ messages: [{ role: "user", content }], max_tokens: 4096 }),
+      // استخراج المستندات JSON قصير: سقف صغير = رد أسرع ومش فاضي
+      body: JSON.stringify({ messages: [{ role: "user", content }],
+        max_tokens: opts.maxTokens || 900, json: !!opts.json }),
+      signal: ctrl.signal,
     });
-  } catch { throw new Error("مش عارف أوصل لخدمة الذكاء الاصطناعي، اتأكد من النت وجرب تاني."); }
+  } catch (e) {
+    if (e?.name === "AbortError") throw new Error("الذكاء الاصطناعي اتأخر زيادة، جرب تاني.");
+    throw new Error("مش عارف أوصل لخدمة الذكاء الاصطناعي، اتأكد من النت وجرب تاني.");
+  } finally { clearTimeout(timer); }
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
     if (res.status === 404)
@@ -1592,9 +1600,9 @@ async function edgeAiCall(prompt, imageDataUrls) {
 }
 /* نقطة الدخول الموحدة: Edge Function الأول، ومفتاح Gemini الاختياري بديل.
    geminiInline: أجزاء inline_data للـPDF لما الطريق يبقى Gemini. */
-async function aiCall(prompt, imageDataUrls, geminiInline) {
+async function aiCall(prompt, imageDataUrls, geminiInline, opts) {
   if (S.mode === "real") {
-    try { return await edgeAiCall(prompt, imageDataUrls); }
+    try { return await edgeAiCall(prompt, imageDataUrls, opts); }
     catch (e) {
       if (!aiKey()) throw e;
       // فيه مفتاح اختياري: كمّل بيه بدل ما نوقف المستخدم
@@ -1968,14 +1976,35 @@ ${hint}
 - ما تخترعش أرقام. اللي مش باين سيبه 0 أو فاضي واكتبه في notes.
 JSON بس من غير أي كلام براه.`;
     let out;
-    const ocr = pdfExtractedText.length >= 200 ? pdfExtractedText
-      : imageDataUrls.length ? await ocrDataUrls(imageDataUrls).catch(() => "") : "";
-    if (ocr && ocr.length > 30) {
-      const ocrPrompt = prompt + "\n\nنص المستند المستخرج (أجزاء مختارة من المستند كله لو طويل):\n" + smartDocExcerpt(ocr);
-      try { out = parseAiJson(await aiCall(ocrPrompt)); }
-      catch { out = parseAiJson(await aiCall(prompt + "\n\nنص المستند المستخرج (أجزاء مختصرة):\n" + smartDocExcerpt(ocr, 4000) + "\n\nرد JSON صالح فقط، من غير شرح ولا تفكير ولا markdown.")); }
+    const extractOpts = { maxTokens: 1400, json: true };
+    const fromText = async (docText) => {
+      const textPrompt = prompt + "\n\nنص المستند المستخرج (أجزاء مختارة من المستند كله لو طويل):\n"
+        + smartDocExcerpt(docText, 6000)
+        + "\n\nرد JSON صالح فقط، من غير شرح ولا تفكير ولا markdown.";
+      try { return parseAiJson(await aiCall(textPrompt, null, null, extractOpts)); }
+      catch (e) {
+        // إعادة واحدة بس لو الرد جه مش JSON؛ لو الخدمة وقعت/اتأخرت ما نعيدش
+        // الطلب كله من الأول عشان ما ناخدش دقيقتين تاني.
+        if (!/ما كانش مفهوم/.test(e.message || "")) throw e;
+        return parseAiJson(await aiCall(prompt + "\n\nنص المستند المستخرج (أجزاء مختصرة):\n"
+          + smartDocExcerpt(docText, 3000)
+          + "\n\nرد JSON صالح فقط، من غير شرح ولا تفكير ولا markdown.", null, null, extractOpts));
+      }
+    };
+    if (pdfExtractedText.length >= 200) {
+      out = await fromText(pdfExtractedText);
+    } else if (imageDataUrls.length) {
+      // صورة فاتورة: موديل الرؤية الأول (أسرع من OCR على الجهاز)،
+      // وOCR بديل لو الرؤية فشلت.
+      try {
+        out = parseAiJson(await aiCall(prompt, await hostedImageUrls(imageDataUrls), geminiInline, extractOpts));
+      } catch (visionErr) {
+        const ocr = await ocrDataUrls(imageDataUrls).catch(() => "");
+        if (!ocr || ocr.length <= 30) throw visionErr;
+        out = await fromText(ocr);
+      }
     } else {
-      out = parseAiJson(await aiCall(prompt, await hostedImageUrls(imageDataUrls), geminiInline));
+      out = parseAiJson(await aiCall(prompt, [], geminiInline, extractOpts));
     }
     S.aiBusy = false;
     const note = out.notes ? `قرأت الملف. ${out.notes}` : "قرأت الملف وجهزت البيانات.";
@@ -2003,7 +2032,7 @@ function viewSettings() { return viewReports(); }
 function viewAuth() {
   return `<div class="wrap">
     <div class="boot" style="padding:36px 0 6px">
-      <img src="icons/icon-192.png?v=28" alt="" width="72" height="72">
+      <img src="icons/icon-192.png?v=29" alt="" width="72" height="72">
       <h1 class="title">المحاسب الذكي</h1>
       <p class="sub">حسابات شركتك، مشتركة بينك وبين زميلك.</p>
     </div>
@@ -2452,7 +2481,7 @@ function receiptHtml() {
   const company = S.data.settings?.company_name || "المحاسب الذكي";
   const vat = vatOf(e);
   return `<div class="receipt-back"><div class="receipt" role="dialog" aria-label="إيصال حركة">
-    <div class="rhead"><div class="logo"><img src="icons/icon-192.png?v=28" alt="Strucon" style="width:100%;height:100%;object-fit:cover;border-radius:inherit"></div>
+    <div class="rhead"><div class="logo"><img src="icons/icon-192.png?v=29" alt="Strucon" style="width:100%;height:100%;object-fit:cover;border-radius:inherit"></div>
       <div><b>${esc(company)}</b><div class="meta">SMART ACCOUNTANT</div></div></div>
     <h2>${e.type === "in" ? "إيصال مستخلص" : "إيصال مصروف"}</h2>
     ${line("التاريخ", esc(e.entry_date))}
@@ -2492,7 +2521,7 @@ function accountSheetHtml() {
 function render() {
   const app = $("#app"); if (!app) return;
   if (S.loading) {
-    app.innerHTML = `<div class="boot"><img src="icons/icon-192.png?v=28" alt="" width="72" height="72"></div>`;
+    app.innerHTML = `<div class="boot"><img src="icons/icon-192.png?v=29" alt="" width="72" height="72"></div>`;
     return;
   }
   if (S.mode === "real" && !S.user) { app.innerHTML = viewAuth(); return; }
@@ -2502,7 +2531,7 @@ function render() {
   const company = S.data.settings?.company_name || "المحاسب الذكي";
   app.innerHTML = `
     <header id="hdr"><div class="hbar">
-      <div class="brand" data-act="account-sheet" role="button" aria-label="الحساب والمشاركة" style="cursor:pointer;flex:1"><div class="logo"><img src="icons/icon-192.png?v=28" alt="Strucon" style="width:100%;height:100%;object-fit:cover;border-radius:inherit"></div>
+      <div class="brand" data-act="account-sheet" role="button" aria-label="الحساب والمشاركة" style="cursor:pointer;flex:1"><div class="logo"><img src="icons/icon-192.png?v=29" alt="Strucon" style="width:100%;height:100%;object-fit:cover;border-radius:inherit"></div>
         <div style="min-width:0"><div class="bn">${esc(company)}</div>
         ${S.data.settings?.company_subtitle ? `<div class="bs">${esc(S.data.settings.company_subtitle)}</div>` : ""}</div></div>
       <span class="sy2"><i class="${S.mode === "real" ? "on" : ""}"></i>${S.mode === "real" ? "مزامنة سحابية" : "على الجهاز"}</span>
@@ -3113,8 +3142,8 @@ async function workspaceJoin() {
 async function init() {
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
     // كسر كاش النسخ القديمة نهائياً: إلغاء أي SW قديم، مسح كاشاته،
-    // ثم تسجيل sw.js?v=28. إعادة التحميل مرة واحدة بس في الجلسة.
-    const SW_VERSION = "v28", SW_CACHE = "mohaseb-v28";
+    // ثم تسجيل sw.js?v=29. إعادة التحميل مرة واحدة بس في الجلسة.
+    const SW_VERSION = "v29", SW_CACHE = "mohaseb-v29";
     let swReloaded = false;
     navigator.serviceWorker.addEventListener("controllerchange", () => {
       if (swReloaded || sessionStorage.getItem("sw-reloaded-" + SW_VERSION)) return;
