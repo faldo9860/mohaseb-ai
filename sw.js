@@ -1,7 +1,8 @@
 // Service Worker — المحاسب الذكي
-// بيخزن ملفات التطبيق عشان يفتح بسرعة ويشتغل لو النت قطع لحظياً.
+// التحديثات توصل فوراً: ملفات التطبيق (index/app.js/styles/config)
+// من الشبكة الأول دايماً، والكاش بديل بس لو مفيش نت.
 // البيانات نفسها دايماً من Supabase (مش بتتخزن هنا).
-const CACHE = "mohaseb-v20";
+const CACHE = "mohaseb-v21";
 const SHELL = [
   "./",
   "./index.html",
@@ -13,10 +14,14 @@ const SHELL = [
   "./icons/icon-512.png",
   "./icons/apple-touch-icon.png",
 ];
+// ملفات لازم تبقى أحدث نسخة دايماً (شبكة أولاً)
+const NETWORK_FIRST = /(?:^|\/)(?:index\.html|app\.js|styles\.css|config\.js|manifest\.webmanifest|sw\.js)$/;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting())
+    caches.open(CACHE)
+      .then((cache) => cache.addAll(SHELL.map((u) => new Request(u, { cache: "reload" }))))
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -36,21 +41,26 @@ self.addEventListener("fetch", (event) => {
   // طلبات Supabase (بيانات ودخول) دايماً من الشبكة، عمرها ما تتخزن
   if (url.hostname.endsWith(".supabase.co")) return;
 
-  // صفحات التنقل: الشبكة الأول عشان التحديثات توصل، والكاش بديل لو مفيش نت
-  if (request.mode === "navigate") {
+  // التنقل وملفات التطبيق: الشبكة الأول عشان أي تحديث يوصل فوراً،
+  // والكاش بديل لو مفيش نت
+  if (request.mode === "navigate" || NETWORK_FIRST.test(url.pathname)) {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: "no-store" })
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put("./index.html", copy));
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put(
+              request.mode === "navigate" ? "./index.html" : request, copy));
+          }
           return res;
         })
-        .catch(() => caches.match("./index.html"))
+        .catch(() => caches.match(
+          request.mode === "navigate" ? "./index.html" : request, { ignoreSearch: true }))
     );
     return;
   }
 
-  // باقي الملفات (CSS/JS/أيقونات ومكتبة Supabase من CDN): كاش الأول ثم شبكة
+  // باقي الملفات (أيقونات ومكتبة Supabase من CDN): كاش الأول ثم شبكة
   event.respondWith(
     caches.match(request).then((cached) => {
       const network = fetch(request)

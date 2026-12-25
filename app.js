@@ -1457,27 +1457,6 @@ function aiClearKey() {
   try { localStorage.removeItem(AI_KEY_LS); } catch {}
   toast("اتمسح المفتاح من الجهاز"); render();
 }
-function aiSettingsCard() {
-  const has = !!aiKey();
-  const auto = S.mode === "real";
-  return `<div class="card">
-    <b>المحاسب الذكاء الاصطناعي</b>
-    <p class="hint">${auto
-      ? "شغال تلقائياً وانت مسجل دخول، انت وزميلك، من غير أي مفتاح على الموبايل. اسأله من شاشة المحاسب، أو ارفع صورة أو PDF لفاتورة أو عقد وهو يجهز البيانات تراجعها قبل الحفظ."
-      : "في الوضع التجريبي الذكاء الاصطناعي محتاج مفتاح Gemini اختياري تحت. في النسخة الحقيقية بيشتغل تلقائياً مع تسجيل الدخول."}</p>
-    <p class="hint">اختياري: لو عندك مفتاح Gemini مجاني من
-      <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>
-      الصقه هنا وهيبقى بديل على الجهاز ده لو الخدمة الأساسية وقفت. مش مطلوب خالص للتشغيل العادي.</p>
-    <label class="f">مفتاح Gemini API (اختياري)</label>
-    <input class="in" id="ai-key" type="password" dir="ltr" style="text-align:left"
-      placeholder="${has ? "•••••••• (محفوظ)" : "الصق المفتاح هنا لو عندك"}" autocomplete="off">
-    <button class="btn ghost" data-act="ai-save-key">حفظ المفتاح الاختياري على الجهاز</button>
-    ${has ? `<button class="btn danger" data-act="ai-clear-key">مسح المفتاح من الجهاز</button>` : ""}
-    <p class="hint">المفتاح الاختياري بيتحفظ على موبايلك بس ومش بيتحط في التطبيق.
-    تنبيه خصوصية: اللي تبعته للمحاسب (أسئلة وصور فواتير) بيروح لخدمة ذكاء اصطناعي خارجية عشان يتقرأ،
-    فما ترفعش صور بطاقات أو أرقام هوية أو بيانات حساسة.</p>
-  </div>`;
-}
 const aiFileInputs = () => `<input type="file" id="ai-file" accept="image/*,application/pdf" hidden>
   <input type="file" id="ai-cam" accept="image/*" capture="environment" hidden>`;
 function aiUploadButton(hint) {
@@ -3123,7 +3102,12 @@ async function workspaceJoin() {
 /* ---------- البداية ---------- */
 async function init() {
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("sw.js").catch(() => {});
+    let swReloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (swReloaded) return; swReloaded = true; location.reload();
+    });
+    navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
+      .then((reg) => reg.update()).catch(() => {});
   }
   if (!isConfigured() || !window.supabase?.createClient) {
     if (isConfigured() && !window.supabase?.createClient)
@@ -3155,7 +3139,7 @@ init();
 window.MOHASEB = { S, actions, stats, collectPayment: actions.collectPayment,
   saveEntry: actions.saveEntry, demoData, setDemo, render, assistantAnswer, entriesCsv,
   parseAiJson, normalizeEntryDraft, normalizeProjectDraft, aiSummary,
-  aiCall, edgeAiCall, aiAvailable, pdfToImageDataUrls, aiExtractFile, aiSettingsCard, aiChatCard,
+  aiCall, edgeAiCall, aiAvailable, pdfToImageDataUrls, aiExtractFile, aiChatCard,
   viewReports, viewProject, viewEntries, openInvoiceModal, invoiceModalHtml, readInvoiceDraft,
   invLineNet, vatEntries, customPresets, toggleSavedPreset, archiveSection,
   saveInvoiceLines: actions.saveInvoiceLines, getModal: () => modal };
