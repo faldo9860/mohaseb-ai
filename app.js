@@ -324,7 +324,7 @@ const S = {
   period: "all", periodCustom: { from: "", to: "" }, receiptId: null, micOn: false,
   entryFilter: { q: "", type: "all", projectId: "all", paid: "all" },
   projectFilter: { q: "", status: "all" },
-  report: { projectId: "all", party: "", vatYear: new Date().getFullYear(), vatQuarter: "all",
+  report: { projectId: "all", stmtProjectId: "all", party: "", vatYear: new Date().getFullYear(), vatQuarter: "all",
     vatMonth: "all", vatType: "all", vatPaid: "all", vatRateF: "all", vatFrom: "", vatTo: "",
     zakatYear: new Date().getFullYear(), zakatProjectId: "all" },
   question: "اعملّي تقرير شامل عن الشركة",
@@ -882,13 +882,8 @@ function viewHome() {
     : p.id === S.dashProject);
   h += sel.length ? sel.map(prow).join("") : `<div class="card empty">مفيش حركات في الفترة دي</div>`;
   h += `<h2>مصروفات البنود لكل مشروع</h2>${projCats(list, S.dashProject === "all" ? null : S.dashProject)}
-  <h2>المستحقات المفتوحة</h2><div class="card">`;
-  const un = S.data.entries.filter((e) => !e.paid);
-  h += (un.length ? un.map((e) => `<div class="row"><div><b class="${e.type==="in"?"pos":"neg"}">${e.type==="in"?"نقبض":"ندفع"} ${fmt(grossOf(e))}</b> · ${esc(e.party || e.category)}
-    <div class="k">${esc(projectName(e.project_id))} · ${esc(e.entry_date)}</div></div>
-    <button class="s" data-act="settle-entry" data-id="${e.id}">تم ✔</button></div>`).join("")
-    : `<div class="empty">مفيش مستحقات مفتوحة</div>`)
-    + `</div><button class="s" data-act="csv-all">${IC.dl} تصدير كل الحركات (CSV)</button>`;
+  `;
+  h += `<button class="s" data-act="csv-all">${IC.dl} تصدير كل الحركات (CSV)</button>`;
   return h;
 }
 
@@ -1170,10 +1165,10 @@ function viewReports() {
   const list = S.data.entries.filter((e) => inPeriod(e, range)
     && (r.projectId === "all" || e.project_id === r.projectId));
   const cats = categoryTotals(S.data, r.projectId === "all" ? null : r.projectId, list);
-  const parties = [...new Set(S.data.entries.map((e) => e.party).filter(Boolean))].sort();
+  const parties = [...new Set(S.data.entries.filter((e)=>(r.stmtProjectId||"all")==="all"||e.project_id===r.stmtProjectId).map((e) => e.party).filter(Boolean))].sort();
   const stmtAll = r.party === "__all";
   const stmt = S.data.entries.filter((e) => (stmtAll || e.party === r.party)
-    && (r.projectId === "all" || e.project_id === r.projectId))
+    && ((r.stmtProjectId||"all") === "all" || e.project_id === r.stmtProjectId))
     .sort((a, b) => a.entry_date.localeCompare(b.entry_date));
   const stmtIn = stmt.filter((e) => e.type === "in"), stmtOut = stmt.filter((e) => e.type === "out");
   let running = 0;
@@ -1245,6 +1240,8 @@ function viewReports() {
 
   <h2>كشف حساب</h2>
   <div class="card">
+    <div class="k">1) اختار المشروع</div>
+    <select class="in" id="rep-stmt-project"><option value="all" ${(r.stmtProjectId||"all")==="all"?"selected":""}>كل المشاريع</option>${S.data.projects.map((p)=>`<option value="${p.id}" ${r.stmtProjectId===p.id?"selected":""}>${esc(p.name)}</option>`).join("")}</select>
     <div class="k">2) اختار الجهة (حداد، نجار، مورد، عميل...)</div>
     <select class="in" id="rep-party">
       <option value="">اختر جهة…</option>
@@ -1463,8 +1460,7 @@ function aiUploadButton(hint) {
   // شاشة الحركات: فاتورة بس، من غير عقد/أمر تعميد.
   // شاشة المحاسب (auto): زي ما هي، فيها قراءة العقد.
   const invoiceOnly = hint === "entry";
-  const cur = invoiceOnly ? "entry"
-    : ["auto", "entry", "project"].includes(S.aiUploadHint) ? S.aiUploadHint : hint;
+  const cur = invoiceOnly ? "entry" : "auto";
   return `<div class="card scan"><div class="k">${invoiceOnly
     ? "صوّر أو ارفع فاتورة (صورة أو PDF) والمحاسب يقرأها ويسجّلها"
     : "صوّر أو ارفع أي مستند (فاتورة، عقد، أمر تعميد، PDF) والمحاسب يعرف نوعه ويسجّله"}</div>
@@ -1473,14 +1469,7 @@ function aiUploadButton(hint) {
     <button class="s" style="flex:1;padding:10px" data-act="ai-upload" data-v="${cur}" ${S.aiBusy?"disabled":""}>${IC.img} ارفع ملف (صورة أو PDF)</button>
   </div>
   ${S.aiBusy ? `<div class="empty">بقرا المستند...</div>` : ""}
-  ${invoiceOnly
-    ? `<div style="margin-top:8px">
-    <button class="b" style="width:100%" data-act="ai-doc-type" data-v="entry">اقرأه كفاتورة</button>
-  </div>`
-    : `<div style="display:flex;gap:8px;margin-top:8px">
-    <button class="b ${cur==="entry"?"":"s"}" style="flex:1" data-act="ai-doc-type" data-v="entry">اقرأه كفاتورة</button>
-    <button class="${cur==="project"?"b":"s"}" style="flex:1;padding:10px" data-act="ai-doc-type" data-v="project">اقرأه كعقد / أمر تعميد</button>
-  </div>`}${aiFileInputs()}
+  ${aiFileInputs()}
   ${S.aiError ? `<div class="neg" style="margin-top:8px">${esc(S.aiError)}</div>` : ""}</div>`;
 }
 function aiAvailable() {
@@ -3077,6 +3066,7 @@ document.addEventListener("change", (ev) => {
   }
   if (id === "rep-project") { S.report.projectId = ev.target.value; render(); }
   if (id === "rep-party") { S.report.party = ev.target.value; render(); }
+  if (id === "rep-stmt-project") { S.report.stmtProjectId = ev.target.value; S.report.party = ""; render(); }
   if (id === "vat-year") { S.report.vatYear = Number(ev.target.value); render(); }
   if (id === "vat-quarter") { S.report.vatQuarter = ev.target.value; render(); }
   if (id === "zakat-year") { S.report.zakatYear = Number(ev.target.value); render(); }
@@ -3155,7 +3145,7 @@ async function init() {
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
     // كسر كاش النسخ القديمة نهائياً: إلغاء أي SW قديم، مسح كاشاته،
     // ثم تسجيل sw.js?v=29. إعادة التحميل مرة واحدة بس في الجلسة.
-    const SW_VERSION = "v32", SW_CACHE = "mohaseb-v32";
+    const SW_VERSION = "v33", SW_CACHE = "mohaseb-v33";
     let swReloaded = false;
     navigator.serviceWorker.addEventListener("controllerchange", () => {
       if (swReloaded || sessionStorage.getItem("sw-reloaded-" + SW_VERSION)) return;
