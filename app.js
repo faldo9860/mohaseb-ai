@@ -2726,7 +2726,14 @@ document.addEventListener("click", async (ev) => {
       break;
     case "pk-toggle": {
       const l = document.getElementById(v + "L");
-      if (l) l.style.display = l.style.display === "none" ? "block" : "none";
+      if (l) {
+        if (l.style.display === "none") {
+          const type = $("#mf-type")?.value || "out";
+          const cat = $("#mf-cat")?.value || categories()[0];
+          l.innerHTML = pkListHtml(v, v === "mf-party" ? "party" : "item", cat, type);
+          l.style.display = "block";
+        } else l.style.display = "none";
+      }
       break;
     }
     case "pk-pick": {
@@ -3153,7 +3160,7 @@ async function init() {
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
     // كسر كاش النسخ القديمة نهائياً: إلغاء أي SW قديم، مسح كاشاته،
     // ثم تسجيل sw.js?v=29. إعادة التحميل مرة واحدة بس في الجلسة.
-    const SW_VERSION = "v35", SW_CACHE = "mohaseb-v35";
+    const SW_VERSION = "v36", SW_CACHE = "mohaseb-v36";
     let swReloaded = false;
     navigator.serviceWorker.addEventListener("controllerchange", () => {
       if (swReloaded || sessionStorage.getItem("sw-reloaded-" + SW_VERSION)) return;
