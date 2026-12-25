@@ -1,5 +1,5 @@
 // ============================================================
-// المحاسب الذكي – شركة المقاولات (نسخة الويب المجانية PWA)
+// المحاسب الذكي (نسخة الويب المجانية PWA)
 // نفس جداول وصلاحيات النسخة الأصلية (supabase/schema.sql).
 // وضعان: تجريبي بأرقام عينة لو config.js لسه مش متملي،
 // وحقيقي بمزامنة Supabase أول ما يتملي.
@@ -301,7 +301,7 @@ function demoData() {
         size_bytes: 921600, vendor: "شركة البناء الحديث", doc_date: d(-70), total: 480000,
         created_by_name: "زميلك", created_at: d(-70) },
     ],
-    settings: { company_name: "شركة المقاولات", company_subtitle: "", zakat: {} },
+    settings: { company_name: "", company_subtitle: "", zakat: {} },
   };
 }
 
@@ -339,7 +339,7 @@ const projectName = (id) => S.data?.projects.find((p) => p.id === id)?.name || "
 function setDemo() {
   S.mode = "demo";
   S.user = { id: "demo-user", email: "", name: "محمود" };
-  S.workspace = { id: "demo", name: "شركة المقاولات", invite_code: "DEMO12" };
+  S.workspace = { id: "demo", name: "", invite_code: "DEMO12" };
   S.members = [
     { user_id: "demo-user", role: "owner", name: "محمود (أنت)" },
     { user_id: "demo-mate", role: "member", name: "زميلك" },
@@ -380,7 +380,7 @@ async function loadData() {
     boqItems: boq.data || [], categoryBudgets: budgets.data || [],
     entries: entries.data || [], categories: categories.data || [],
     attachments: attachments && !attachments.error ? (attachments.data || []) : [],
-    settings: settings.data || { company_name: S.workspace.name, company_subtitle: "", zakat: {} },
+    settings: settings.data || { company_name: "", company_subtitle: "", zakat: {} },
   };
   S.members = (members.data || []).map((m) => ({
     ...m, name: m.user_id === S.user.id ? `${myName()} (أنت)` : "عضو في مساحة الشغل",
@@ -735,7 +735,7 @@ const actions = {
      تحت مفتاح __presets، من غير أي تغيير في قاعدة البيانات */
   async savePresets(presets) {
     const zakat = { ...(S.data.settings?.zakat || {}), __presets: presets };
-    await actions.saveSettings(S.data.settings?.company_name || S.workspace.name,
+    await actions.saveSettings(S.data.settings?.company_name || "المحاسب الذكي",
       S.data.settings?.company_subtitle || "", zakat);
     if (S.mode === "demo") S.data.settings.zakat = zakat;
   },
@@ -2036,7 +2036,7 @@ function viewWorkspaceGate() {
     <div class="card">
       <b>إنشاء مساحة جديدة</b>
       <label class="f">اسم الشركة</label>
-      <input class="in" id="ws-name" placeholder="شركة المقاولات">
+      <input class="in" id="ws-name" placeholder="اسم الشركة">
       <button class="btn" data-act="ws-create" ${S.busy ? "disabled" : ""}>إنشاء مساحة الشغل</button>
     </div>
     <div class="card">
@@ -2449,7 +2449,7 @@ function readProjectDraft() {
 function receiptHtml() {
   const e = S.data?.entries.find((x) => x.id === S.receiptId);
   if (!e) return "";
-  const company = S.data.settings?.company_name || S.workspace.name;
+  const company = S.data.settings?.company_name || "المحاسب الذكي";
   const vat = vatOf(e);
   return `<div class="receipt-back"><div class="receipt" role="dialog" aria-label="إيصال حركة">
     <div class="rhead"><div class="logo">${esc(initials(company))}</div>
@@ -2479,7 +2479,7 @@ const NAV = [["home", IC.home, "التحكم"], ["projects", IC.proj, "المش�
   ["entries", IC.ent, "الحركات"], ["reports", IC.rep, "التقارير"], ["assistant", IC.ai, "المحاسب"]];
 function accountSheetHtml() {
   return `<div class="modal-back" data-act="modal-back"><div class="modal" role="dialog" aria-label="الحساب">
-    <h2>${esc(S.data.settings?.company_name || S.workspace.name)}</h2>
+    <h2>${esc(S.data.settings?.company_name || "المحاسب الذكي")}</h2>
     <div class="rowline"><span class="k">كود الدعوة</span>
       <span><code class="code">${esc(S.workspace.invite_code)}</code>
       <button class="btn small ghost" data-act="copy-invite">نسخ</button></span></div>
@@ -2499,7 +2499,7 @@ function render() {
   if (S.mode === "real" && !S.workspace) { app.innerHTML = viewWorkspaceGate(); return; }
   const views = { home: viewHome, projects: viewProjects, project: viewProject,
     entries: viewEntries, reports: viewReports, assistant: viewAssistant, settings: viewSettings };
-  const company = S.data.settings?.company_name || S.workspace.name;
+  const company = S.data.settings?.company_name || "المحاسب الذكي";
   app.innerHTML = `
     <header id="hdr"><div class="hbar">
       <div class="brand" data-act="account-sheet" role="button" aria-label="الحساب والمشاركة" style="cursor:pointer;flex:1"><div class="logo">${esc(initials(company))}</div>
@@ -2804,7 +2804,7 @@ document.addEventListener("click", async (ev) => {
         hijri: $("#z-hijri .on")?.dataset.v === "1",
       };
       await act(async () => {
-        await actions.saveSettings(S.data.settings?.company_name || S.workspace.name,
+        await actions.saveSettings(S.data.settings?.company_name || "المحاسب الذكي",
           S.data.settings?.company_subtitle || "",
           { ...(S.data.settings?.zakat || {}), [key]: inputs });
         toast("اتحفظت مدخلات الزكاة");
@@ -3084,7 +3084,7 @@ async function authSubmit() {
   }
 }
 async function workspaceCreate() {
-  const name = $("#ws-name")?.value.trim() || "شركة المقاولات";
+  const name = $("#ws-name")?.value.trim() || "المحاسب الذكي";
   S.authError = ""; S.busy = true; render();
   try {
     const { data, error } = await S.sb.rpc("create_workspace", { ws_name: name });
@@ -3113,8 +3113,8 @@ async function workspaceJoin() {
 async function init() {
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
     // كسر كاش النسخ القديمة نهائياً: إلغاء أي SW قديم، مسح كاشاته،
-    // ثم تسجيل sw.js?v=23. إعادة التحميل مرة واحدة بس في الجلسة.
-    const SW_VERSION = "v23", SW_CACHE = "mohaseb-v23";
+    // ثم تسجيل sw.js?v=24. إعادة التحميل مرة واحدة بس في الجلسة.
+    const SW_VERSION = "v24", SW_CACHE = "mohaseb-v24";
     let swReloaded = false;
     navigator.serviceWorker.addEventListener("controllerchange", () => {
       if (swReloaded || sessionStorage.getItem("sw-reloaded-" + SW_VERSION)) return;
