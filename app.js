@@ -2060,6 +2060,7 @@ function viewAuth() {
       <input class="in" id="auth-email" type="email" autocomplete="email" dir="ltr" style="text-align:left">
       <label class="f">كلمة السر</label>
       <input class="in" id="auth-pass" type="password" autocomplete="current-password" dir="ltr" style="text-align:left">
+      <label style="display:flex;gap:8px;align-items:center;margin:10px 0"><input type="checkbox" id="auth-remember" checked> الإبقاء متصلاً</label>
       ${S.authError ? `<p class="err">${esc(S.authError)}</p>` : ""}
       ${S.authMsg ? `<p class="okmsg">${esc(S.authMsg)}</p>` : ""}
       <button class="btn" data-act="auth-submit" ${S.busy ? "disabled" : ""}>دخول</button>
@@ -3097,6 +3098,7 @@ async function authSubmit() {
   const email = $("#auth-email").value.trim();
   const pass = $("#auth-pass").value;
   const name = $("#auth-name")?.value.trim() || "";
+  try { localStorage.setItem("strucon-remember", $("#auth-remember")?.checked ? "1" : "0"); } catch {}
   S.authError = ""; S.authMsg = "";
   if (!email || !pass) { S.authError = "اكتب الإيميل وكلمة السر."; render(); return; }
   S.busy = true; render();
@@ -3153,7 +3155,7 @@ async function init() {
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
     // كسر كاش النسخ القديمة نهائياً: إلغاء أي SW قديم، مسح كاشاته،
     // ثم تسجيل sw.js?v=29. إعادة التحميل مرة واحدة بس في الجلسة.
-    const SW_VERSION = "v29", SW_CACHE = "mohaseb-v29";
+    const SW_VERSION = "v32", SW_CACHE = "mohaseb-v32";
     let swReloaded = false;
     navigator.serviceWorker.addEventListener("controllerchange", () => {
       if (swReloaded || sessionStorage.getItem("sw-reloaded-" + SW_VERSION)) return;
@@ -3191,7 +3193,14 @@ async function init() {
     setDemo(); render(); return;
   }
   S.mode = "real";
-  S.sb = window.supabase.createClient(cfg.SUPABASE_URL.trim(), cfg.SUPABASE_ANON_KEY.trim());
+  const authStorage = {
+    getItem: (k) => { try { return localStorage.getItem(k) ?? sessionStorage.getItem(k); } catch { return null; } },
+    setItem: (k, v) => { try { (localStorage.getItem("strucon-remember") === "0" ? sessionStorage : localStorage).setItem(k, v); } catch {} },
+    removeItem: (k) => { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch {} },
+  };
+  S.sb = window.supabase.createClient(cfg.SUPABASE_URL.trim(), cfg.SUPABASE_ANON_KEY.trim(), {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: authStorage },
+  });
   S.sb.auth.onAuthStateChange(async (_event, session) => {
     S.busy = false;
     if (!session) {
