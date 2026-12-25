@@ -52,7 +52,7 @@ const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"];
 
 const MAX_BODY_BYTES = 15 * 1024 * 1024;
 const MAX_MESSAGES = 20;
-const MAX_TOKENS_CAP = 1600; // الاستخراج JSON قصير؛ 4096 كان بيبطّأ ويفرّغ الرد
+const MAX_TOKENS_CAP = 2600; // الاستخراج JSON قصير؛ 4096 كان بيبطّأ ويفرّغ الرد
 const ATTEMPT_TIMEOUT_MS = 14000; // لكل محاولة نص
 const VISION_TIMEOUT_MS = 20000; // لكل محاولة صورة
 const TOTAL_DEADLINE_MS = 50000; // سقف الطلب كله
@@ -226,7 +226,7 @@ async function tryGemini(
       for (const part of m.content) {
         if (part.type === "text") {
           parts.push({ text: part.text });
-        } else if (part.image_url.url.startsWith("data:image/")) {
+        } else if (part.image_url.url.startsWith("data:")) {
           const mm = /^data:([^;]+);base64,(.*)$/.exec(part.image_url.url);
           if (mm) parts.push({ inline_data: { mime_type: mm[1], data: mm[2] } });
         } else {

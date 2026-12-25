@@ -1977,7 +1977,7 @@ ${hint}
 - ما تخترعش أرقام. اللي مش باين سيبه 0 أو فاضي واكتبه في notes.
 JSON بس من غير أي كلام براه.`;
     let out;
-    const extractOpts = { maxTokens: 1400, json: true };
+    const extractOpts = { maxTokens: 2200, json: true };
     const fromText = async (docText) => {
       const textPrompt = prompt + "\n\nنص المستند المستخرج (أجزاء مختارة من المستند كله لو طويل):\n"
         + smartDocExcerpt(docText, 20000)
@@ -1992,7 +1992,16 @@ JSON بس من غير أي كلام براه.`;
           + "\n\nرد JSON صالح فقط، من غير شرح ولا تفكير ولا markdown.", null, null, extractOpts));
       }
     };
-    if (pdfExtractedText.length >= 200) {
+    if (mime === "application/pdf") {
+      // Gemini يقرأ PDF نفسه أدق من نص مستخرج متلخبط الترتيب
+      try {
+        const pdfDataUrl = "data:application/pdf;base64," + await fileToBase64(file);
+        out = parseAiJson(await aiCall(prompt, [pdfDataUrl], geminiInline, extractOpts));
+      } catch (pdfErr) {
+        if (pdfExtractedText.length < 200) throw pdfErr;
+        out = await fromText(pdfExtractedText);
+      }
+    } else if (pdfExtractedText.length >= 200) {
       out = await fromText(pdfExtractedText);
     } else if (imageDataUrls.length) {
       // صورة فاتورة: موديل الرؤية الأول (أسرع من OCR على الجهاز)،
