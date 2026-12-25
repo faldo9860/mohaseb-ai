@@ -106,6 +106,9 @@ function cleanMessages(
           "data:image/",
         ) ||
           (p as { image_url: { url: string } }).image_url.url.startsWith(
+            "data:application/pdf",
+        ) ||
+          (p as { image_url: { url: string } }).image_url.url.startsWith(
             "https://",
           ))
       ) {
