@@ -3112,12 +3112,39 @@ async function workspaceJoin() {
 /* ---------- البداية ---------- */
 async function init() {
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+    // كسر كاش النسخ القديمة نهائياً: إلغاء أي SW قديم، مسح كاشاته،
+    // ثم تسجيل sw.js?v=23. إعادة التحميل مرة واحدة بس في الجلسة.
+    const SW_VERSION = "v23", SW_CACHE = "mohaseb-v23";
     let swReloaded = false;
     navigator.serviceWorker.addEventListener("controllerchange", () => {
-      if (swReloaded) return; swReloaded = true; location.reload();
+      if (swReloaded || sessionStorage.getItem("sw-reloaded-" + SW_VERSION)) return;
+      swReloaded = true;
+      sessionStorage.setItem("sw-reloaded-" + SW_VERSION, "1");
+      location.reload();
     });
-    navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
-      .then((reg) => reg.update()).catch(() => {});
+    (async () => {
+      try {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        let hadOld = false;
+        for (const reg of regs) {
+          const url = (reg.active || reg.waiting || reg.installing)?.scriptURL || "";
+          if (!url.includes("sw.js?" + SW_VERSION)) { hadOld = true; await reg.unregister(); }
+        }
+        if ("caches" in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.filter((k) => k !== SW_CACHE).map((k) => caches.delete(k)));
+        }
+        const reg = await navigator.serviceWorker.register("sw.js?" + SW_VERSION, { updateViaCache: "none" });
+        await reg.update().catch(() => {});
+        // لو كان في SW قديم مسيطر على الصفحة، إعادة تحميل واحدة
+        // عشان الجديد يسيطر والملفات الجديدة تتحمل من الشبكة
+        if (hadOld && navigator.serviceWorker.controller &&
+            !sessionStorage.getItem("sw-reloaded-" + SW_VERSION)) {
+          sessionStorage.setItem("sw-reloaded-" + SW_VERSION, "1");
+          location.reload();
+        }
+      } catch (_) {}
+    })();
   }
   if (!isConfigured() || !window.supabase?.createClient) {
     if (isConfigured() && !window.supabase?.createClient)
