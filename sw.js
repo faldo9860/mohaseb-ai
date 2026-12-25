@@ -1,7 +1,7 @@
 // Service Worker — المحاسب الذكي
 // بيخزن ملفات التطبيق عشان يفتح بسرعة ويشتغل لو النت قطع لحظياً.
 // البيانات نفسها دايماً من Supabase (مش بتتخزن هنا).
-const CACHE = "mohaseb-v19";
+const CACHE = "mohaseb-v20";
 const SHELL = [
   "./",
   "./index.html",

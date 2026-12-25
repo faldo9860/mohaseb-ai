@@ -679,7 +679,7 @@ const actions = {
     const row = {
       id: uid(), project_id: projectId || null, entry_id: null,
       kind: kind || "invoice", file_name: file.name, storage_path: "",
-      mime_type: file.type || "application/octet-stream", size_bytes: file.size || 0,
+      mime_type: file.type || (file.name.toLowerCase().endsWith(".pdf") ? "application/pdf" : "application/octet-stream"), size_bytes: file.size || 0,
       vendor: "", doc_date: todayISO(), total: 0,
       created_by_name: myName(), created_at: new Date().toISOString(),
     };
@@ -688,10 +688,19 @@ const actions = {
       S.data.attachments = [row, ...(S.data.attachments || [])];
       return row;
     }
-    const safe = file.name.replace(/[^\w.\-]+/g, "_").slice(-80) || "file";
-    const path = `${S.workspace.id}/proj-${projectId || "none"}/${Date.now()}-${safe}`;
-    const up = await S.sb.storage.from("attachments").upload(path, file,
-      { contentType: file.type || "application/octet-stream" });
+    const ext = (file.name.split(".").pop() || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 8);
+    const mimeByExt = { pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg",
+      png: "image/png", webp: "image/webp", heic: "image/heic", heif: "image/heif" };
+    const contentType = file.type || mimeByExt[ext] || "application/octet-stream";
+    // المسار لازم يبدأ بـ workspace_id عشان RLS؛ اسم ملف بسيط ASCII بس
+    let path = `${S.workspace.id}/${Date.now()}-${uid().slice(0, 8)}${ext ? "." + ext : ""}`;
+    let up = await S.sb.storage.from("attachments").upload(path, file,
+      { contentType, upsert: false });
+    if (up.error) { // إعادة محاولة واحدة بمسار أبسط
+      path = `${S.workspace.id}/${Date.now()}${ext ? "." + ext : ""}`;
+      up = await S.sb.storage.from("attachments").upload(path, file,
+        { contentType, upsert: true });
+    }
     if (up.error) throw up.error;
     row.storage_path = path;
     const { localUrl, created_at, ...dbRow } = row;
@@ -702,6 +711,7 @@ const actions = {
       await S.sb.storage.from("attachments").remove([path]).catch(() => {});
       throw e;
     }
+    S.data.attachments = [row, ...(S.data.attachments || [])];
     return row;
   },
   async deleteAttachment(att) {
@@ -851,7 +861,6 @@ function viewHome() {
   h += hero({ ...s, recv: sa.recv, pay: sa.pay }, "صافي الربح · ر.س · بدون ضريبة",
     per ? ["الفترة", rlabel] : ["الربح المتوقع عند اكتمال العقود", fmt(s.expected)],
     per ? ["هامش الربح", mg + "%"] : ["إجمالي العقود", fmt(s.con)]);
-  h += installCard();
   if (!S.data.projects.length)
     return h + `<div class="card empty" style="margin-top:10px">ابدأ بإضافة مشروع، أو قول للمحاسب في تبويب «المحاسب» وهو يسجّل.</div>`;
   if (S.dashProject !== "all" && !S.data.projects.some((p) => p.id === S.dashProject)) S.dashProject = "all";
@@ -1357,15 +1366,11 @@ function viewReports() {
     <button class="btn" data-act="save-zakat">احسب</button>
   </div>
 
-  ${fold(`أرشيف الفواتير والملفات (${attCount})`,
-    archiveSection(r.projectId === "all" ? null : r.projectId))}
-
   <h2>إضافة أشخاص معاك</h2>
   <div class="card k">ابعت كود الدعوة <code class="code">${esc(S.workspace.invite_code)}</code>
   <button class="s" data-act="copy-invite">نسخ</button> لزميلك: يعمل حسابه هنا ويختار «الانضمام بكود دعوة» ويدخله،
   وساعتها هتشوفوا وتسجلوا نفس البيانات لحظة بلحظة. كل حركة بيسجلها بتظهر باسمه في تبويب الحركات.</div>
-  <h2>الإعدادات</h2>
-  ${settingsSections()}`;
+`;
 }
 
 /* المحاسب: ذكاء اصطناعي حقيقي (OpenRouter عبر Edge Function،
@@ -1683,6 +1688,12 @@ function normalizeProjectDraft(x) {
     boq, budgets: [],
   };
 }
+
+async function savePendingAiFile(projectId, kind) {
+  const f = S.pendingAiFile; if (!f) return true;
+  try { await actions.uploadAttachment(projectId || null, f, kind || "invoice"); S.pendingAiFile = null; return true; }
+  catch (e) { console.warn("attachment save failed", e); return false; }
+}
 function openAiEntryDraft(x, note) {
   const d = normalizeEntryDraft(x);
   openEntryModal(null, d.type, d.projectId || null);
@@ -1932,7 +1943,7 @@ async function aiExtractFile(file) {
   if (!mime.startsWith("image/") && mime !== "application/pdf") {
     S.aiError = "الملف لازم يكون صورة أو PDF."; render(); return;
   }
-  S.aiBusy = true; render();
+  S.aiBusy = true; S.pendingAiFile = file; render();
   try {
     const useGeminiPdf = mime === "application/pdf" && S.mode !== "real" && !!aiKey();
     let imageDataUrls = [];
@@ -1995,53 +2006,7 @@ function viewAssistant() {
     + `<div class="chips">${QUESTIONS.map((q)=>`<button class="s" data-act="ai-ready" data-v="${esc(q)}">${esc(q)}</button>`).join("")}</div>`
     + aiChatCard();
 }
-function settingsSections() {
-  const st = S.data.settings || {};
-  const presets = customPresets();
-  const presetRows = ["party", "item"].flatMap((kind) =>
-    Object.entries(presets[kind]).flatMap(([cat, names]) =>
-      (names || []).map((name) => ({ kind, cat, name }))));
-  return `${installCard()}
-  <div class="card">
-    <b>مساحة الشغل المشتركة</b>
-    ${line("الاسم", esc(S.workspace.name))}
-    <div class="rowline"><span class="k">كود الدعوة</span>
-      <span><code class="code">${esc(S.workspace.invite_code)}</code>
-      <button class="btn small ghost" data-act="copy-invite">نسخ</button></span></div>
-    <p class="hint">ابعت الكود ده لزميلك: يعمل حسابه هنا ويختار «الانضمام بكود دعوة» ويدخله،
-    وساعتها هتشوفوا وتسجلوا نفس البيانات لحظة بلحظة. ما تبعتش الكود لحد غريب.</p>
-    <b>الأعضاء</b>
-    ${S.members.map((m) => line(esc(m.name), m.role === "owner" ? "مالك" : "عضو")).join("")}
-  </div>
-  <div class="card">
-    <b>بنود المصروفات</b>
-    <div class="chips">${S.data.categories.map((c) =>
-      `<span class="chip">${esc(c.name)} <button type="button" data-act="del-category" data-id="${c.id}"
-        style="border:0;background:none;color:#c0392b;font-weight:900;cursor:pointer" aria-label="حذف ${esc(c.name)}">×</button></span>`).join("")}</div>
-    <input class="in" id="new-category" placeholder="بند جديد…">
-    <button class="btn ghost" data-act="add-category">إضافة بند</button>
-  </div>
-  <div class="card">
-    <b>الأسماء المحفوظة (جهات وأصناف جاهزة)</b>
-    ${presetRows.length ? `<div class="chips">${presetRows.map((x) =>
-      `<span class="chip">${esc(x.name)} <span class="meta">(${x.kind === "party" ? "جهة" : "صنف"} · ${esc(x.cat)})</span>
-       <button type="button" class="chipx" data-act="del-saved-preset" data-kind="${x.kind}"
-         data-cat="${esc(x.cat)}" data-v="${esc(x.name)}" aria-label="حذف ${esc(x.name)}">×</button></span>`).join("")}</div>`
-      : `<p class="hint">لسه مفيش أسماء محفوظة. من نموذج أي مصروف اكتب الجهة أو الصنف واضغط «حفظ في الجاهزة».</p>`}
-    <p class="hint">الأسماء المحفوظة بتظهر كأزرار جاهزة في نموذج الحركة وبتتزامن مع زميلك.</p>
-  </div>
-  ${aiSettingsCard()}
-  <div class="card">
-    <b>البيانات</b>
-    <button class="btn ghost" data-act="csv-all">تصدير كل الحركات CSV</button>
-    ${S.mode === "demo"
-      ? `<button class="btn ghost" data-act="reset-demo">تصفير البيانات التجريبية</button>
-         <p class="hint">لسه في الوضع التجريبي. وصّل Supabase من ملف config.js عشان البيانات تبقى حقيقية ومشتركة.</p>`
-      : `<p class="hint">مسجل دخول بـ ${esc(S.user.email)}. البيانات محفوظة في مشروع Supabase بتاعك،
-         ونفس البيانات هتشتغل على النسخة الأصلية (TestFlight) لو عملتها بعدين.</p>`}
-  </div>
-  ${S.mode === "real" ? `<button class="btn danger" data-act="sign-out">تسجيل الخروج</button>` : ""}`;
-}
+function settingsSections() { return ""; }
 /* الإعدادات مدمجة في شاشة التقارير زي المرجع؛ زر الترس بيوديك لنفس الشاشة */
 function viewSettings() { return viewReports(); }
 
@@ -2523,6 +2488,18 @@ function receiptHtml() {
 /* ---------- هيكل الشاشة والأحداث ---------- */
 const NAV = [["home", IC.home, "التحكم"], ["projects", IC.proj, "المشاريع"],
   ["entries", IC.ent, "الحركات"], ["reports", IC.rep, "التقارير"], ["assistant", IC.ai, "المحاسب"]];
+function accountSheetHtml() {
+  return `<div class="modal-back" data-act="modal-back"><div class="modal" role="dialog" aria-label="الحساب">
+    <h2>${esc(S.data.settings?.company_name || S.workspace.name)}</h2>
+    <div class="rowline"><span class="k">كود الدعوة</span>
+      <span><code class="code">${esc(S.workspace.invite_code)}</code>
+      <button class="btn small ghost" data-act="copy-invite">نسخ</button></span></div>
+    <p class="hint">ابعت الكود لزميلك يعمل حسابه ويختار «الانضمام بكود دعوة».</p>
+    ${(S.members||[]).map((m) => line(esc(m.name), m.role === "owner" ? "مالك" : "عضو")).join("")}
+    ${S.mode === "real" ? `<button class="btn danger" data-act="sign-out">تسجيل الخروج</button>` : ""}
+    <button class="btn ghost" data-act="close-modal">إغلاق</button>
+  </div></div>`;
+}
 function render() {
   const app = $("#app"); if (!app) return;
   if (S.loading) {
@@ -2536,7 +2513,7 @@ function render() {
   const company = S.data.settings?.company_name || S.workspace.name;
   app.innerHTML = `
     <header id="hdr"><div class="hbar">
-      <div class="brand"><div class="logo">${esc(initials(company))}</div>
+      <div class="brand" data-act="account-sheet" role="button" aria-label="الحساب والمشاركة" style="cursor:pointer;flex:1"><div class="logo">${esc(initials(company))}</div>
         <div style="min-width:0"><div class="bn">${esc(company)}</div>
         ${S.data.settings?.company_subtitle ? `<div class="bs">${esc(S.data.settings.company_subtitle)}</div>` : ""}</div></div>
       <span class="sy2"><i class="${S.mode === "real" ? "on" : ""}"></i>${S.mode === "real" ? "مزامنة سحابية" : "على الجهاز"}</span>
@@ -2546,7 +2523,8 @@ function render() {
       `<button data-act="nav" data-v="${v}" class="${S.view === v || (v === "projects" && S.view === "project") || (v === "reports" && S.view === "settings") ? "on" : ""}">
        <span>${ic}</span>${l}</button>`).join("")}</nav>
     ${modal ? (modal.kind === "entry" ? entryModalHtml()
-      : modal.kind === "invoice" ? invoiceModalHtml() : projectModalHtml()) : ""}
+      : modal.kind === "invoice" ? invoiceModalHtml()
+      : modal.kind === "account" ? accountSheetHtml() : projectModalHtml()) : ""}
     ${receiptHtml()}`;
   document.body.classList.toggle("has-receipt", !!S.receiptId);
 }
@@ -2629,7 +2607,8 @@ document.addEventListener("click", async (ev) => {
           rentalStart: isRental ? d.rentalStart : "", rentalEnd: isRental ? d.rentalEnd : "",
           rentalDailyRate: isRental ? parseNumber(d.rentalDailyRate) : 0,
         });
-        modal = null; toast("اتحفظت الحركة");
+        const pid2 = d.projectId || null; modal = null;
+        toast(await savePendingAiFile(pid2, "invoice") ? "اتحفظت الحركة ✔" : "الحركات اتسجلت، لكن تعذّر حفظ ملف الفاتورة");
       });
       break;
     }
@@ -2861,6 +2840,7 @@ document.addEventListener("click", async (ev) => {
       S.report.vatFrom = ""; S.report.vatTo = ""; render(); break;
     case "print": window.print(); break;
     case "reset-demo": setDemo(); S.view = "home"; render(); toast("رجعنا للبيانات التجريبية الأصلية"); break;
+    case "account-sheet": modal = { kind: "account" }; render(); break;
     case "sign-out": await actions.signOut(); break;
     case "auth-submit": await authSubmit(); break;
     case "ai-ask": await aiAsk(); break;
