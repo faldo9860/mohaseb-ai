@@ -1131,13 +1131,45 @@ function entriesCsv(entries) {
     e.returned_qty || "", e.created_by_name || "", e.note]);
   return "﻿" + [header, ...rows].map((r) => r.map(cell).join(",")).join("\n");
 }
-function downloadCsv(name, entries) {
-  const blob = new Blob([entriesCsv(entries)], { type: "text/csv;charset=utf-8" });
+async function shareOrDownloadFile(blob, name, title) {
+  const file = new File([blob], name, { type: blob.type || "application/octet-stream" });
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: title || name }); return "shared"; }
+    catch (e) { if (e?.name === "AbortError") return "cancelled"; }
+  }
+  const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob); a.download = name;
+  a.href = url; a.download = name; a.target = "_blank"; a.rel = "noopener";
   document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  toast("اتنزل ملف CSV، افتحه في Excel");
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  return "downloaded";
+}
+async function downloadCsv(name, entries) {
+  const blob = new Blob([entriesCsv(entries)], { type: "text/csv;charset=utf-8" });
+  const r = await shareOrDownloadFile(blob, name, name);
+  if (r !== "cancelled") toast(r === "shared" ? "اختر حفظ الملف أو إرساله" : "اتنزل ملف CSV، افتحه في Excel");
+}
+async function printCurrent(selector, name) {
+  const src = document.querySelector(selector) || document.querySelector("main.wrap");
+  if (!src) { window.print(); return; }
+  const clone = src.cloneNode(true);
+  clone.querySelectorAll("nav,#nav,#hdr,.noprint,.no-print,button,input,select,textarea,script").forEach((el) => el.remove());
+  let css = "";
+  try { css = await (await fetch("styles.css?v=43")).text(); } catch {}
+  const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">`
+    + `<meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(name)}</title>`
+    + `<style>${css}\nbody{background:#fff!important;padding:16px}.wrap{padding-bottom:16px}`
+    + `.receipt-back{position:static;background:none;padding:0}.receipt{box-shadow:none;max-width:100%}`
+    + `@media print{body{padding:0}}</style></head><body>${clone.outerHTML}`
+    + `<script>addEventListener("load",()=>setTimeout(()=>print(),300))<\/script></body></html>`;
+  const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const win = window.open(url, "_blank", "noopener");
+  if (!win) {
+    const r = await shareOrDownloadFile(blob, name + ".html", name);
+    if (r !== "cancelled") toast("اختر طباعة أو حفظ كـ PDF من قائمة المشاركة");
+  }
+  setTimeout(() => URL.revokeObjectURL(url), 120000);
 }
 
 /* حركات الضريبة حسب فلاتر التقارير (سنة/ربع/شهر أو فترة مخصصة + نوع/حالة/نسبة) */
@@ -2035,7 +2067,7 @@ function viewSettings() { return viewReports(); }
 function viewAuth() {
   return `<div class="wrap">
     <div class="boot" style="padding:36px 0 6px">
-      <img src="icons/icon-192.png?v=42" alt="" width="72" height="72">
+      <img src="icons/icon-192.png?v=43" alt="" width="72" height="72">
       <h1 class="title">Strucon</h1>
     </div>
     ${installCard()}
@@ -2484,7 +2516,7 @@ function receiptHtml() {
   const company = S.data.settings?.company_name || "المحاسب الذكي";
   const vat = vatOf(e);
   return `<div class="receipt-back"><div class="receipt" role="dialog" aria-label="إيصال حركة">
-    <div class="rhead"><div class="logo"><img src="icons/icon-192.png?v=42" alt="Strucon" style="width:100%;height:100%;object-fit:cover;border-radius:inherit"></div>
+    <div class="rhead"><div class="logo"><img src="icons/icon-192.png?v=43" alt="Strucon" style="width:100%;height:100%;object-fit:cover;border-radius:inherit"></div>
       <div><b>${esc(company)}</b><div class="meta">SMART ACCOUNTANT</div></div></div>
     <h2>${e.type === "in" ? "إيصال مستخلص" : "إيصال مصروف"}</h2>
     ${line("التاريخ", esc(e.entry_date))}
@@ -2524,7 +2556,7 @@ function accountSheetHtml() {
 function render() {
   const app = $("#app"); if (!app) return;
   if (S.loading) {
-    app.innerHTML = `<div class="boot"><img src="icons/icon-192.png?v=42" alt="" width="72" height="72"></div>`;
+    app.innerHTML = `<div class="boot"><img src="icons/icon-192.png?v=43" alt="" width="72" height="72"></div>`;
     return;
   }
   if (S.mode === "real" && !S.user) { app.innerHTML = viewAuth(); return; }
@@ -2534,7 +2566,7 @@ function render() {
   const company = S.data.settings?.company_name || "المحاسب الذكي";
   app.innerHTML = `
     <header id="hdr"><div class="hbar">
-      <div class="brand" data-act="account-sheet" role="button" aria-label="الحساب والمشاركة" style="cursor:pointer;flex:1"><div class="logo"><img src="icons/icon-192.png?v=42" alt="Strucon" style="width:100%;height:100%;object-fit:cover;border-radius:inherit"></div>
+      <div class="brand" data-act="account-sheet" role="button" aria-label="الحساب والمشاركة" style="cursor:pointer;flex:1"><div class="logo"><img src="icons/icon-192.png?v=43" alt="Strucon" style="width:100%;height:100%;object-fit:cover;border-radius:inherit"></div>
         <div style="min-width:0"><div class="bn">${esc(company)}</div>
         ${S.data.settings?.company_subtitle ? `<div class="bs">${esc(S.data.settings.company_subtitle)}</div>` : ""}</div></div>
       <span class="sy2"><i class="${S.mode === "real" ? "on" : ""}"></i>${S.mode === "real" ? "مزامنة سحابية" : "على الجهاز"}</span>
@@ -2863,7 +2895,7 @@ document.addEventListener("click", async (ev) => {
     case "csv-vat": downloadCsv("mohaseb-vat.csv", vatEntries()); break;
     case "vat-clear-range":
       S.report.vatFrom = ""; S.report.vatTo = ""; render(); break;
-    case "print": window.print(); break;
+    case "print": await printCurrent("main.wrap", "Strucon-تقرير"); break;
     case "reset-demo": setDemo(); S.view = "home"; render(); toast("رجعنا للبيانات التجريبية الأصلية"); break;
     case "account-sheet": modal = { kind: "account" }; render(); break;
     case "sign-out": await actions.signOut(); break;
@@ -2917,8 +2949,15 @@ document.addEventListener("click", async (ev) => {
       if (!a) break;
       try {
         const url = await actions.attachmentUrl(a);
-        if (url) window.open(url, "_blank", "noopener");
-        else toast("الملف ده عينة تجريبية، مفيش ملف حقيقي وراه");
+        if (!url) { toast("الملف ده عينة تجريبية، مفيش ملف حقيقي وراه"); break; }
+        try {
+          const resp = await fetch(url);
+          if (!resp.ok) throw new Error("fetch failed");
+          const blob = await resp.blob();
+          const ext = (a.file_name || "").split(".").pop() || "pdf";
+          const fname = (a.vendor ? a.vendor + "." + ext : a.file_name || "فاتورة.pdf");
+          await shareOrDownloadFile(blob, fname, fname);
+        } catch { window.open(url, "_blank", "noopener"); }
       } catch (e) { toast(e.message || "تعذّر فتح الملف"); }
       break;
     }
@@ -2958,7 +2997,7 @@ document.addEventListener("click", async (ev) => {
     case "preset-item": readEntryDraft(); modal.draft.item = v; render(); break;
     case "receipt": S.receiptId = id; modal = null; render(); break;
     case "close-receipt": S.receiptId = null; render(); break;
-    case "print-receipt": window.print(); break;
+    case "print-receipt": await printCurrent(".receipt", "Strucon-إيصال"); break;
     case "ai-save-key": aiSaveKey(); break;
     case "ai-clear-key": aiClearKey(); break;
     case "ws-create": await workspaceCreate(); break;
@@ -3152,8 +3191,8 @@ async function workspaceJoin() {
 async function init() {
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
     // كسر كاش النسخ القديمة نهائياً: إلغاء أي SW قديم، مسح كاشاته،
-    // ثم تسجيل sw.js?v=42. إعادة التحميل مرة واحدة بس في الجلسة.
-    const SW_VERSION = "v36", SW_CACHE = "mohaseb-v42";
+    // ثم تسجيل sw.js?v=43. إعادة التحميل مرة واحدة بس في الجلسة.
+    const SW_VERSION = "v36", SW_CACHE = "mohaseb-v43";
     let swReloaded = false;
     navigator.serviceWorker.addEventListener("controllerchange", () => {
       if (swReloaded || sessionStorage.getItem("sw-reloaded-" + SW_VERSION)) return;
