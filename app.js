@@ -324,7 +324,7 @@ const S = {
   period: "all", periodCustom: { from: "", to: "" }, receiptId: null, micOn: false,
   entryFilter: { q: "", type: "all", projectId: "all", paid: "all" },
   projectFilter: { q: "", status: "all" },
-  report: { projectId: "all", stmtProjectId: "all", party: "", vatYear: new Date().getFullYear(), vatQuarter: "all",
+  report: { projectId: "all", stmtProjectId: "all", party: "", stmtItem: "__all", vatYear: new Date().getFullYear(), vatQuarter: "all",
     vatMonth: "all", vatType: "all", vatPaid: "all", vatRateF: "all", vatFrom: "", vatTo: "",
     zakatYear: new Date().getFullYear(), zakatProjectId: "all" },
   question: "اعملّي تقرير شامل عن الشركة",
@@ -1155,7 +1155,7 @@ async function printCurrent(selector, name) {
   const clone = src.cloneNode(true);
   clone.querySelectorAll("nav,#nav,#hdr,.noprint,.no-print,button,input,select,textarea,script").forEach((el) => el.remove());
   let css = "";
-  try { css = await (await fetch("styles.css?v=43")).text(); } catch {}
+  try { css = await (await fetch("styles.css?v=44")).text(); } catch {}
   const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">`
     + `<meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(name)}</title>`
     + `<style>${css}\nbody{background:#fff!important;padding:16px}.wrap{padding-bottom:16px}`
@@ -1206,8 +1206,10 @@ function viewReports() {
   const cats = categoryTotals(S.data, r.projectId === "all" ? null : r.projectId, list);
   const parties = [...new Set(S.data.entries.filter((e)=>(r.stmtProjectId||"all")==="all"||e.project_id===r.stmtProjectId).map((e) => e.party).filter(Boolean))].sort();
   const stmtAll = r.party === "__all";
+  const stmtItems = [...new Set(S.data.entries.filter((e)=>(stmtAll||e.party===r.party)&&((r.stmtProjectId||"all")==="all"||e.project_id===r.stmtProjectId)).map((e)=>e.item).filter(Boolean))].sort();
   const stmt = S.data.entries.filter((e) => (stmtAll || e.party === r.party)
-    && ((r.stmtProjectId||"all") === "all" || e.project_id === r.stmtProjectId))
+    && ((r.stmtProjectId||"all") === "all" || e.project_id === r.stmtProjectId)
+    && ((r.stmtItem||"__all") === "__all" || e.item === r.stmtItem))
     .sort((a, b) => a.entry_date.localeCompare(b.entry_date));
   const stmtIn = stmt.filter((e) => e.type === "in"), stmtOut = stmt.filter((e) => e.type === "out");
   let running = 0;
@@ -1286,6 +1288,11 @@ function viewReports() {
       <option value="">اختر جهة…</option>
       <option value="__all" ${stmtAll ? "selected" : ""}>كل الجهات</option>
       ${parties.map((p) => `<option value="${esc(p)}" ${r.party === p ? "selected" : ""}>${esc(p)}</option>`).join("")}
+    </select>
+    <div class="k">3) اختار الصنف</div>
+    <select class="in" id="rep-stmt-item">
+      <option value="__all" ${(r.stmtItem||"__all")==="__all"?"selected":""}>كل الأصناف</option>
+      ${stmtItems.map((i)=>`<option value="${esc(i)}" ${r.stmtItem===i?"selected":""}>${esc(i)}</option>`).join("")}
     </select>
     ${r.party ? `
       ${line(`المدفوع له (مصروفات) — ${stmtOut.length} حركة`, money(sumBy(stmtOut, netOf)), "neg")}
@@ -2067,7 +2074,7 @@ function viewSettings() { return viewReports(); }
 function viewAuth() {
   return `<div class="wrap">
     <div class="boot" style="padding:36px 0 6px">
-      <img src="icons/icon-192.png?v=43" alt="" width="72" height="72">
+      <img src="icons/icon-192.png?v=44" alt="" width="72" height="72">
       <h1 class="title">Strucon</h1>
     </div>
     ${installCard()}
@@ -2516,7 +2523,7 @@ function receiptHtml() {
   const company = S.data.settings?.company_name || "المحاسب الذكي";
   const vat = vatOf(e);
   return `<div class="receipt-back"><div class="receipt" role="dialog" aria-label="إيصال حركة">
-    <div class="rhead"><div class="logo"><img src="icons/icon-192.png?v=43" alt="Strucon" style="width:100%;height:100%;object-fit:cover;border-radius:inherit"></div>
+    <div class="rhead"><div class="logo"><img src="icons/icon-192.png?v=44" alt="Strucon" style="width:100%;height:100%;object-fit:cover;border-radius:inherit"></div>
       <div><b>${esc(company)}</b><div class="meta">SMART ACCOUNTANT</div></div></div>
     <h2>${e.type === "in" ? "إيصال مستخلص" : "إيصال مصروف"}</h2>
     ${line("التاريخ", esc(e.entry_date))}
@@ -2556,7 +2563,7 @@ function accountSheetHtml() {
 function render() {
   const app = $("#app"); if (!app) return;
   if (S.loading) {
-    app.innerHTML = `<div class="boot"><img src="icons/icon-192.png?v=43" alt="" width="72" height="72"></div>`;
+    app.innerHTML = `<div class="boot"><img src="icons/icon-192.png?v=44" alt="" width="72" height="72"></div>`;
     return;
   }
   if (S.mode === "real" && !S.user) { app.innerHTML = viewAuth(); return; }
@@ -2566,7 +2573,7 @@ function render() {
   const company = S.data.settings?.company_name || "المحاسب الذكي";
   app.innerHTML = `
     <header id="hdr"><div class="hbar">
-      <div class="brand" data-act="account-sheet" role="button" aria-label="الحساب والمشاركة" style="cursor:pointer;flex:1"><div class="logo"><img src="icons/icon-192.png?v=43" alt="Strucon" style="width:100%;height:100%;object-fit:cover;border-radius:inherit"></div>
+      <div class="brand" data-act="account-sheet" role="button" aria-label="الحساب والمشاركة" style="cursor:pointer;flex:1"><div class="logo"><img src="icons/icon-192.png?v=44" alt="Strucon" style="width:100%;height:100%;object-fit:cover;border-radius:inherit"></div>
         <div style="min-width:0"><div class="bn">${esc(company)}</div>
         ${S.data.settings?.company_subtitle ? `<div class="bs">${esc(S.data.settings.company_subtitle)}</div>` : ""}</div></div>
       <span class="sy2"><i class="${S.mode === "real" ? "on" : ""}"></i>${S.mode === "real" ? "مزامنة سحابية" : "على الجهاز"}</span>
@@ -2889,7 +2896,7 @@ document.addEventListener("click", async (ev) => {
     }
     case "csv-party":
       downloadCsv("mohaseb-statement.csv", S.data.entries.filter((e) =>
-        (S.report.party === "__all" || e.party === S.report.party)
+        (S.report.party === "__all" || e.party === S.report.party) && ((S.report.stmtItem||"__all")==="__all" || e.item === S.report.stmtItem)
         && (S.report.projectId === "all" || e.project_id === S.report.projectId))
         .sort((a, b) => a.entry_date.localeCompare(b.entry_date))); break;
     case "csv-vat": downloadCsv("mohaseb-vat.csv", vatEntries()); break;
@@ -3112,8 +3119,9 @@ document.addEventListener("change", (ev) => {
     if (net > 0 && $("#mf-total")) $("#mf-total").value = round2(net * (1 + vat / 100));
   }
   if (id === "rep-project") { S.report.projectId = ev.target.value; render(); }
-  if (id === "rep-party") { S.report.party = ev.target.value; render(); }
-  if (id === "rep-stmt-project") { S.report.stmtProjectId = ev.target.value; S.report.party = ""; render(); }
+  if (id === "rep-party") { S.report.party = ev.target.value; S.report.stmtItem = "__all"; render(); }
+  if (id === "rep-stmt-item") { S.report.stmtItem = ev.target.value; render(); }
+  if (id === "rep-stmt-project") { S.report.stmtProjectId = ev.target.value; S.report.party = ""; S.report.stmtItem = "__all"; render(); }
   if (id === "vat-year") { S.report.vatYear = Number(ev.target.value); render(); }
   if (id === "vat-quarter") { S.report.vatQuarter = ev.target.value; render(); }
   if (id === "zakat-year") { S.report.zakatYear = Number(ev.target.value); render(); }
@@ -3191,8 +3199,8 @@ async function workspaceJoin() {
 async function init() {
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
     // كسر كاش النسخ القديمة نهائياً: إلغاء أي SW قديم، مسح كاشاته،
-    // ثم تسجيل sw.js?v=43. إعادة التحميل مرة واحدة بس في الجلسة.
-    const SW_VERSION = "v36", SW_CACHE = "mohaseb-v43";
+    // ثم تسجيل sw.js?v=44. إعادة التحميل مرة واحدة بس في الجلسة.
+    const SW_VERSION = "v36", SW_CACHE = "mohaseb-v44";
     let swReloaded = false;
     navigator.serviceWorker.addEventListener("controllerchange", () => {
       if (swReloaded || sessionStorage.getItem("sw-reloaded-" + SW_VERSION)) return;
