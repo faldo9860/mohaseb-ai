@@ -126,3 +126,5 @@ ul.tight{margin:6px 0;padding-inline-start:18px}
 input,select,textarea{font-size:16px}
 
 html{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%}
+
+nav::before{content:"";position:fixed;left:0;right:0;bottom:0;height:calc(96px + env(safe-area-inset-bottom,0px));background:var(--bg);z-index:-1}
