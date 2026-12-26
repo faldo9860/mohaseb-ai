@@ -71,7 +71,7 @@ details.cat{margin-bottom:12px}details.cat summary{list-style:none;cursor:pointe
 .pj{display:inline-block;padding:6px 16px;border-radius:99px;font-size:16px;font-weight:700;margin-bottom:8px;background:color-mix(in srgb,var(--c) 16%,white);color:color-mix(in srgb,var(--c) 62%,black)}
 table.st2{min-width:560px;font-size:13px}.st2 td,.st2 th{white-space:nowrap;padding:9px 10px}.st2 td.ds{white-space:normal;min-width:150px}
 .sy2{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#94a3b8;white-space:nowrap}.sy2 i{width:8px;height:8px;border-radius:50%;background:#64748b}.sy2 i.on{background:#34d399}
-nav{position:fixed;left:12px;right:12px;bottom:calc(2px + env(safe-area-inset-bottom,0px));max-width:520px;margin:0 auto;display:flex;gap:2px;background:var(--ink);border-radius:26px;padding:6px;z-index:8;box-shadow:0 10px 28px rgba(6,14,26,.3)}
+nav{position:fixed;left:12px;right:12px;bottom:6px;max-width:520px;margin:0 auto;display:flex;gap:2px;background:var(--ink);border-radius:26px;padding:6px;z-index:8;box-shadow:0 10px 28px rgba(6,14,26,.3)}
 nav button{flex:1;border:0;background:none;color:rgba(255,255,255,.62);padding:9px 2px 7px;font:inherit;font-size:11px;border-radius:20px;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer}
 nav button span{display:flex}nav button.on{color:#0e1b2b;background:var(--hl);font-weight:600}
 .wrap{padding-bottom:120px}
