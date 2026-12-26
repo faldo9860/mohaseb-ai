@@ -137,3 +137,5 @@ nav.nav-low{bottom:6px}
 .boot{flex-direction:column;gap:12px}.boot-name{font-size:28px;font-weight:700;color:#0f172a}.auth-boot{position:static;inset:auto;background:transparent;z-index:auto;padding:36px 0 6px}
 
 html,body{background:#eef2f8!important}
+
+#ai-q{margin-top:36px}
