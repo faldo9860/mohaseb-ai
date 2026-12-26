@@ -124,3 +124,5 @@ ul.tight{margin:6px 0;padding-inline-start:18px}
 @media(max-width:420px){.bn{font-size:17px}.logo{width:42px;height:42px}}
 
 input,select,textarea{font-size:16px}
+
+html{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%}

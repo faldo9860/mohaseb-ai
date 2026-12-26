@@ -2,13 +2,13 @@
 // التحديثات توصل فوراً: ملفات التطبيق (index/app.js/styles/config)
 // من الشبكة الأول دايماً، والكاش بديل بس لو مفيش نت.
 // البيانات نفسها دايماً من Supabase (مش بتتخزن هنا).
-const CACHE = "mohaseb-v45";
+const CACHE = "mohaseb-v46";
 const SHELL = [
   "./",
   "./index.html",
-  "./styles.css?v=45",
-  "./config.js?v=45",
-  "./app.js?v=45",
+  "./styles.css?v=46",
+  "./config.js?v=46",
+  "./app.js?v=46",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
