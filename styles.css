@@ -150,3 +150,5 @@ html,body{background:#eef2f8!important}
 
 .boot{height:100dvh!important;box-sizing:border-box}
 .auth-boot{height:auto!important}
+
+nav{position:fixed!important;top:auto!important}
