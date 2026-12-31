@@ -1155,7 +1155,7 @@ async function printCurrent(selector, name) {
   const clone = src.cloneNode(true);
   clone.querySelectorAll("nav,#nav,#hdr,.noprint,.no-print,button,input,select,textarea,script").forEach((el) => el.remove());
   let css = "";
-  try { css = await (await fetch("styles.css?v=69")).text(); } catch {}
+  try { css = await (await fetch("styles.css?v=70")).text(); } catch {}
   const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">`
     + `<meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(name)}</title>`
     + `<style>${css}\nbody{background:#fff!important;padding:16px}.wrap{padding-bottom:16px}`
@@ -1524,7 +1524,8 @@ function aiPickFile(hint, camera) {
     S.aiError = "سجل دخول الأول عشان أقرأ الصور والـPDF.";
     render(); return;
   }
-  if (["auto", "entry", "project"].includes(hint)) S.aiUploadHint = hint;
+  if (["auto", "entry", "project", "invoice"].includes(hint)) S.aiUploadHint = hint;
+  if (hint === "invoice" && modal?.kind === "invoice") readInvoiceDraft();
   $(camera ? "#ai-cam" : "#ai-file")?.click();
 }
 function aiChatCard() {
@@ -1736,6 +1737,78 @@ function openAiProjectDraft(x, note) {
   Object.assign(modal.draft, d);
   modal.fromAi = note || "الذكاء الاصطناعي جهز المشروع ده.";
   render();
+}
+/* فاتورة متعددة البنود من قراءة المحاسب: تعبئة للمراجعة فقط، من غير حفظ */
+function normalizeInvoiceDraft(out) {
+  out = out || {};
+  const head = out.invoice || out.entry || out;
+  const cats = categories();
+  const rawLines = Array.isArray(head.lines) ? head.lines
+    : Array.isArray(out.lines) ? out.lines : [];
+  let vatRate = (head.vatRate === undefined || head.vatRate === null || head.vatRate === "")
+    ? null : aiNum(head.vatRate);
+  if (vatRate !== 0 && vatRate !== 15) {
+    const lineVat = rawLines.map((l) => aiNum(l?.vatRate)).find((v) => v === 15);
+    const vatAmt = aiNum(head.vatAmount), total0 = aiNum(head.total), net0 = aiNum(head.amountNet);
+    vatRate = (lineVat === 15 || vatAmt > 0 ||
+      (total0 > 0 && net0 > 0 && total0 > net0 * 1.05)) ? 15 : 0;
+  }
+  const normLine = (l) => {
+    l = l || {};
+    const qty = aiNum(l.qty ?? l.quantity);
+    let unitPrice = aiNum(l.unitPrice ?? l.price);
+    let amountNet = aiNum(l.amountNet ?? l.net);
+    const lineTotal = aiNum(l.total ?? l.amountTotal);
+    if (!(amountNet > 0) && qty > 0 && unitPrice > 0) amountNet = round2(qty * unitPrice);
+    if (!(amountNet > 0) && lineTotal > 0) amountNet = round2(lineTotal / (1 + vatRate / 100));
+    if (!(unitPrice > 0) && qty > 0 && amountNet > 0) unitPrice = round2(amountNet / qty);
+    return {
+      item: String(l.item || l.description || l.name || "").trim(),
+      category: cats.includes(l.category) ? l.category
+        : (cats.includes(head.category) ? head.category
+          : (cats.includes("مواد") ? "مواد" : cats[0] || "أخرى")),
+      party: String(l.party || "").trim(),
+      qty: qty || "", unit: String(l.unit || "").trim(),
+      unitPrice: unitPrice || "", amountNet: amountNet || "",
+    };
+  };
+  let lines = rawLines.slice(0, 100).map(normLine)
+    .filter((l) => l.item || parseNumber(l.amountNet) > 0);
+  if (!lines.length && (head.item || aiNum(head.amountNet) > 0 || aiNum(head.total) > 0)) {
+    // رد ببند واحد (الشكل القديم): صف واحد في نموذج متعدد البنود
+    const single = normLine({ ...head, total: head.total });
+    if (single.item || parseNumber(single.amountNet) > 0) lines = [single];
+  }
+  return {
+    type: head.type === "in" ? "in" : head.type === "out" ? "out" : "",
+    projectId: S.data.projects.some((pr) => pr.id === head.projectId)
+      ? head.projectId : matchProjectId(head.projectName || head.project),
+    party: String(head.party || head.vendor || head.supplier || "").trim(),
+    entryDate: (head.entryDate || head.date) ? aiDate(head.entryDate || head.date) : "",
+    paid: head.paid === undefined ? null : head.paid !== false && head.paid !== "false",
+    vatRate, note: String(head.note || "").trim(), lines,
+  };
+}
+function applyAiInvoiceDraft(out, note) {
+  const d = normalizeInvoiceDraft(out);
+  if (!d.lines.length) return false;
+  if (modal?.kind !== "invoice") openInvoiceModal(d.projectId || null);
+  const cur = modal.draft;
+  modal.draft = {
+    ...cur,
+    type: d.type || cur.type,
+    projectId: d.projectId || cur.projectId,
+    party: d.party || cur.party,
+    entryDate: d.entryDate || cur.entryDate,
+    paid: d.paid === null ? cur.paid : d.paid,
+    vatRate: d.vatRate, note: d.note || cur.note,
+    lines: d.lines,
+  };
+  modal.step = "edit";
+  modal.fromAi = note || "قرأت الفاتورة وجهزت بنودها.";
+  S.aiError = "";
+  render();
+  return true;
 }
 function aiSummary() {
   const data = S.data, s = stats(data);
@@ -1986,12 +2059,30 @@ async function aiExtractFile(file) {
     } else {
       imageDataUrls = [await imageFileToDataUrl(file)];
     }
+    const invoiceMode = S.aiUploadHint === "invoice";
     const hint = S.aiUploadHint === "project"
       ? "المستخدم رافع من شاشة المشاريع، فغالباً ده عقد أو مستند مشروع."
       : S.aiUploadHint === "entry"
         ? "المستخدم رافع من شاشة الحركات، فغالباً دي فاتورة أو إيصال أو مستخلص."
-        : "";
-    const prompt = `اقرأ المستند المرفق (فاتورة أو إيصال أو مستخلص أو عقد مقاولات) واستخرج بياناته بدقة.
+        : invoiceMode
+          ? "المستخدم رافع من نافذة فاتورة متعددة البنود، فدي فاتورة ولازم تستخرج كل بند فيها لوحده."
+          : "";
+    const prompt = invoiceMode ? `اقرأ الفاتورة المرفقة واستخرج بياناتها وكل بنودها بدقة.
+المشاريع الموجودة: ${JSON.stringify(S.data.projects.map((p) => p.name))}
+بنود المصروفات المسموحة: ${JSON.stringify(categories())}
+رد JSON بس بالشكل:
+{"docType":"invoice","invoice":{"type":"out|in","projectName":"","party":"","entryDate":"YYYY-MM-DD","paid":true,"vatRate":15,"vatAmount":0,"amountNet":0,"total":0,"note":"","lines":[{"item":"","category":"","qty":0,"unit":"","unitPrice":0,"amountNet":0,"vatRate":15}]},"notes":"أي ملحوظة مهمة أو حاجة مش واضحة"}
+قواعد:
+- كل بند في الفاتورة صف لوحده في lines بنفس ترتيبه، حتى لو بند واحد بس. ما تجمعش البنود في إجمالي واحد.
+- item هو اسم الصنف/البيان زي ما هو مكتوب، وcategory أقرب بند من بنود المصروفات المسموحة.
+- qty الكمية وunit الوحدة وunitPrice سعر الوحدة بدون ضريبة، وamountNet مبلغ البند بدون ضريبة (= الكمية × سعر الوحدة لو باينين).
+- vatRate يا 0 يا 15 حسب ضريبة الفاتورة، وamountNet وtotal في رأس الفاتورة إجمالياتها بدون وبشامل الضريبة.
+- party هي الجهة/المورد، وtype out للمصروف وin للمستخلص اللي الشركة بتقبضه.
+- projectName: أقرب مشروع موجود بالاسم لو باين في الفاتورة، وإلا سيبه فاضي.
+- paid: true لو باين إنه مدفوع/مقبوض، وfalse لو آجل أو مستحق.
+- التاريخ YYYY-MM-DD، والنهاردة ${todayISO()} لو مش باين تاريخ.
+- ما تخترعش أرقام ولا بنود. اللي مش باين سيبه 0 أو فاضي واكتبه في notes.
+JSON بس من غير أي كلام براه.` : `اقرأ المستند المرفق (فاتورة أو إيصال أو مستخلص أو عقد مقاولات) واستخرج بياناته بدقة.
 ${hint}
 المشاريع الموجودة: ${JSON.stringify(S.data.projects.map((p) => p.name))}
 بنود المصروفات المسموحة: ${JSON.stringify(categories())}
@@ -2050,6 +2141,11 @@ JSON بس من غير أي كلام براه.`;
     }
     S.aiBusy = false;
     const note = out.notes ? `قرأت الملف. ${out.notes}` : "قرأت الملف وجهزت البيانات.";
+    if (invoiceMode) {
+      if (applyAiInvoiceDraft(out, note)) return;
+      S.aiError = "ما لقيتش بنود واضحة في الملف ده. صوّره أوضح أو اكتب البنود يدويًا، النموذج زي ما هو.";
+      render(); return;
+    }
     if (out.docType === "contract" && out.project) { openAiProjectDraft(out.project, note); return; }
     if (out.docType === "invoice" && out.entry) { openAiEntryDraft(out.entry, note); return; }
     if (out.entry && aiNum(out.entry.total || out.entry.amountNet) > 0) {
@@ -2074,7 +2170,7 @@ function viewSettings() { return viewReports(); }
 function viewAuth() {
   return `<div class="wrap">
     <div class="boot auth-boot">
-      <img src="icons/icon-192.png?v=69" alt="" width="72" height="72">
+      <img src="icons/icon-192.png?v=70" alt="" width="72" height="72">
       <h1 class="title">Strucon</h1>
     </div>
     ${installCard()}
@@ -2338,6 +2434,11 @@ function invoiceModalHtml() {
   return `<div class="modal-back" data-act="modal-back"><div class="modal" role="dialog" aria-label="فاتورة متعددة البنود">
     <h2>🧾 فاتورة متعددة البنود</h2>
     <p class="hint">اكتب بنود الفاتورة، وبعدين راجعها قبل الحفظ. كل بند هيتسجل حركة لوحده.</p>
+    <button class="b" style="width:100%;margin-top:6px" data-act="ai-upload" data-v="invoice" ${S.aiBusy?"disabled":""}>${IC.cam} صوّر أو ارفع ملف</button>
+    ${S.aiBusy ? `<div class="empty">بقرا المستند...</div>` : ""}
+    ${aiFileInputs()}
+    ${modal.fromAi ? `<p class="okmsg">${esc(modal.fromAi)} راجع البنود وعدّل اللي تحتاجه، ومش هيتسجل حاجة إلا لما تضغط مراجعة ثم تأكيد الحفظ.</p>` : ""}
+    ${S.aiError ? `<div class="neg" style="margin-top:8px">${esc(S.aiError)}</div>` : ""}
     <div class="seg" id="inv-type">
       <button type="button" data-v="out" class="${!isIn ? "on red" : ""}">مصروف</button>
       <button type="button" data-v="in" class="${isIn ? "on" : ""}">مستخلص</button>
@@ -2523,7 +2624,7 @@ function receiptHtml() {
   const company = S.data.settings?.company_name || "المحاسب الذكي";
   const vat = vatOf(e);
   return `<div class="receipt-back"><div class="receipt" role="dialog" aria-label="إيصال حركة">
-    <div class="rhead"><div class="logo"><img src="icons/icon-192.png?v=69" alt="Strucon" style="width:100%;height:100%;object-fit:cover;border-radius:inherit"></div>
+    <div class="rhead"><div class="logo"><img src="icons/icon-192.png?v=70" alt="Strucon" style="width:100%;height:100%;object-fit:cover;border-radius:inherit"></div>
       <div><b>${esc(company)}</b><div class="meta">SMART ACCOUNTANT</div></div></div>
     <h2>${e.type === "in" ? "إيصال مستخلص" : "إيصال مصروف"}</h2>
     ${line("التاريخ", esc(e.entry_date))}
@@ -2563,7 +2664,7 @@ function accountSheetHtml() {
 function render() {
   const app = $("#app"); if (!app) return;
   if (S.loading) {
-    app.innerHTML = `<div class="boot"><img src="icons/icon-192.png?v=69" alt="" width="72" height="72"><div class="boot-name">Strucon</div></div>`;
+    app.innerHTML = `<div class="boot"><img src="icons/icon-192.png?v=70" alt="" width="72" height="72"><div class="boot-name">Strucon</div></div>`;
     return;
   }
   if (S.mode === "real" && !S.user) { app.innerHTML = viewAuth(); return; }
@@ -2573,7 +2674,7 @@ function render() {
   const company = S.data.settings?.company_name || "المحاسب الذكي";
   app.innerHTML = `
     <header id="hdr"><div class="hbar">
-      <div class="brand" data-act="account-sheet" role="button" aria-label="الحساب والمشاركة" style="cursor:pointer;flex:1"><div class="logo"><img src="icons/icon-192.png?v=69" alt="Strucon" style="width:100%;height:100%;object-fit:cover;border-radius:inherit"></div>
+      <div class="brand" data-act="account-sheet" role="button" aria-label="الحساب والمشاركة" style="cursor:pointer;flex:1"><div class="logo"><img src="icons/icon-192.png?v=70" alt="Strucon" style="width:100%;height:100%;object-fit:cover;border-radius:inherit"></div>
         <div style="min-width:0"><div class="bn">${esc(company)}</div>
         ${S.data.settings?.company_subtitle ? `<div class="bs">${esc(S.data.settings.company_subtitle)}</div>` : ""}</div></div>
       <span class="sy2"><i class="${S.mode === "real" ? "on" : ""}"></i>${S.mode === "real" ? "مزامنة سحابية" : "على الجهاز"}</span>
@@ -2942,7 +3043,12 @@ document.addEventListener("click", async (ev) => {
       if (!lines.length) { toast("مفيش بنود بمبلغ"); break; }
       await act(async () => {
         const n = await actions.saveInvoiceLines(d, lines);
-        modal = null; toast(`اتحفظت الفاتورة: ${n} بند كحركات مستقلة ✔`);
+        const gross = round2(sumBy(lines, (l) => l.amountNet) * (1 + d.vatRate / 100));
+        modal = null;
+        toast(await savePendingAiFile(d.projectId || null, "invoice",
+          { vendor: d.party, docDate: d.entryDate, total: gross })
+          ? `اتحفظت الفاتورة: ${n} بند كحركات مستقلة ✔`
+          : "اتحفظت بنود الفاتورة، لكن تعذّر حفظ ملف الفاتورة");
       });
       break;
     }
@@ -3199,8 +3305,8 @@ async function workspaceJoin() {
 async function init() {
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
     // كسر كاش النسخ القديمة نهائياً: إلغاء أي SW قديم، مسح كاشاته،
-    // ثم تسجيل sw.js?v=69. إعادة التحميل مرة واحدة بس في الجلسة.
-    const SW_VERSION = "v36", SW_CACHE = "mohaseb-v69";
+    // ثم تسجيل sw.js?v=70. إعادة التحميل مرة واحدة بس في الجلسة.
+    const SW_VERSION = "v70", SW_CACHE = "mohaseb-v70";
     let swReloaded = false;
     navigator.serviceWorker.addEventListener("controllerchange", () => {
       if (swReloaded || sessionStorage.getItem("sw-reloaded-" + SW_VERSION)) return;
@@ -3268,7 +3374,7 @@ init();
 /* خطافات اختبار آلي (مش بتأثر على الاستخدام) */
 window.MOHASEB = { S, actions, stats, collectPayment: actions.collectPayment,
   saveEntry: actions.saveEntry, demoData, setDemo, render, assistantAnswer, entriesCsv,
-  parseAiJson, normalizeEntryDraft, normalizeProjectDraft, aiSummary,
+  parseAiJson, normalizeEntryDraft, normalizeProjectDraft, normalizeInvoiceDraft, applyAiInvoiceDraft, aiSummary,
   aiCall, edgeAiCall, aiAvailable, pdfToImageDataUrls, aiExtractFile, aiChatCard,
   viewReports, viewProject, viewEntries, openInvoiceModal, invoiceModalHtml, readInvoiceDraft,
   invLineNet, vatEntries, customPresets, toggleSavedPreset, archiveSection,
